@@ -1,7 +1,7 @@
 # HANDOVER — 交接与当前状态
 
 > 用途：**给刚接手的人**（人或 AI）快速搞清「项目在哪、做到哪、怎么改、怎么验」。
-> 更新时间：2026-11-16 · 对应版本 v71
+> 更新时间：2026-12-01 · 对应版本 v75
 > 姊妹文档：`README.md`（入口）、`docs/RELEASE.md`（版本史）、`tests/README.md`（测试）、
 > `docs/KNOWN-ISSUES.md`（疑难问题）、`docs/BACKLOG.md`（真机待办）
 
@@ -21,18 +21,19 @@
 ## 2. 仓库与目录
 
 ```
-F:\openclawhome\openclaw\fullstack_workspace\
-├── projects\
-│   ├── supersplat-apk\     ← 主仓库（APK 壳 + www 覆盖层 + 原生 + 测试）
-│   │   ├── www\            前端产物与覆盖层（见 README §2 目录表）
-│   │   ├── android\        Capacitor Android 工程 + 原生插件
-│   │   ├── tests\          回归与验收探针（见 tests/README.md）
-│   │   ├── tools\ci\       CI 轮询 / artifact 下载 / APK 校验
-│   │   ├── docs\           项目文档
-│   │   └── spike\glb-load-test\   F0 验证页 + 唯一泼溅资产 splat.ply
-│   └── supersplat-main\    ← 引擎 fork（SuperSplat 源码，本地无 remote）
-└── （其他项目目录）
+F:\openclawhome\openclaw\development\projects\
+├── supersplat-apk\     ← 主仓库（APK 壳 + www 覆盖层 + 原生 + 测试）
+│   ├── www\            前端产物与覆盖层（见 README §2 目录表）
+│   ├── android\        Capacitor Android 工程 + 原生插件
+│   ├── tests\          回归与验收探针（见 tests/README.md）
+│   ├── tools\ci\       CI 轮询 / artifact 下载 / APK 校验
+│   ├── docs\           项目文档
+│   └── spike\glb-load-test\   F0 验证页 + 唯一泼溅资产 splat.ply
+└── supersplat-main\    ← 引擎 fork（SuperSplat 源码，本地无 remote）
 ```
+
+> 需求与用例文档在 `development/projects/aigcmyt_requirement/`（前缀 MYT）；
+> 代码仍在 `development/projects/supersplat-apk/`。
 
 ### 两个仓库的关系（**最容易踩**）
 
@@ -42,13 +43,13 @@ F:\openclawhome\openclaw\fullstack_workspace\
 | 远端 | `github.com/SinigLi/supersplat-apk` | **无 remote**（纯本地） |
 | 与 APK 的关系 | 直接打包 | 需 `npm run build` 出 `dist`，再**手动同步**到 `www/` |
 
-> ⚠️ **引擎仓库当前有未提交的改动**（WebGL2 桥）：12 个修改文件 + 新增 `src/webgl-splat-renderer.ts`，
-> 约 +499/-45 行。这些改动**已构建并同步进 `www/index.js`**（APK 有桥），但引擎仓库的 Git 历史
-> 还停在 `v48e`。这是**唯一一处「已发布但未提交」**的地方，接手后建议先把它提交掉。
+> ✅ **引擎仓库已收口**（2026-12-01，commit `aa8cf00`）：WebGL2 桥的 12 个修改文件 + 新增
+> `src/webgl-splat-renderer.ts`（约 +1016/-45）已正式提交入库，内容与已发布产物一致。
+> 仓库现为干净状态，不再有「已发布但未提交」的改动。构建日志已 `.gitignore`。
 
 ---
 
-## 3. 当前开发状态（v71）
+## 3. 当前开发状态（v75）
 
 ### 3.1 功能完成度
 
@@ -64,6 +65,7 @@ F:\openclawhome\openclaw\fullstack_workspace\
 | 导演台（WebGPU） | ✅ 完成 | 人偶/道具/机位/游标/变换/快照 |
 | 导演台（WebGL2 桥） | ⚠️ 大部分 | 见下「能力取舍」 |
 | 3D 只读查看器 | ✅ 完成 | WebGPU 不可用时看 3D（v67 方案 B） |
+| 3D 场景工作台 | ✅ 完成 | v68 起从只读升级为可摆可存（无 WebGPU 也能量人偶/道具） |
 
 ### 3.2 WebGL2 下的能力取舍（**重要**）
 
@@ -82,15 +84,15 @@ F:\openclawhome\openclaw\fullstack_workspace\
 
 | 优先级 | 事项 | 位置 |
 |---|---|---|
-| 🔴 高 | **10bit H.264 视频打不开** —— 方案待老板拍板（三条备选见文档） | `docs/KNOWN-ISSUES.md` ISS-003 |
-| 🟡 中 | 引擎仓库桥改动未提交 | 本文件 §2 |
-| 🟡 中 | `docs/KNOWN-ISSUES.md` 部分历史段落乱码（早期 PowerShell 写坏） | — |
+| 🔴 高 | **10bit H.264 视频打不开** —— v75 已定案 A 方案（App 内不转码，PC 侧预处理） | `docs/KNOWN-ISSUES.md` ISS-003 |
+| 🟡 中 | **10bit 的 PC 侧工作流未固化** —— 批量转码脚本/输出目录约定待定 | ISS-003「换路备选」 |
 | 🟢 低 | 首次进工程缩略图偏慢（体验项） | `KNOWN-ISSUES.md` ISS-002 |
 | 🟢 低 | WebGL2 网格为固定跨度线框（无无限延伸/屏幕空间抗锯齿） | `docs/BACKLOG.md` B-2026-11-15-2 |
 
-**待老板确认的 v71 遗留**：
-- 转码诊断（长按视频工作台顶栏 🔧）实机结果 —— 决定 10bit 走哪条路。
-- WebGL2 网格线是否够用（当前是固定跨度线框，没有无限延伸）。
+**已解决的 v71 遗留**（2026-12-01 收口）：
+- 转码诊断实机结果已出：设备硬解无 High10、ffmpeg-kit LGPL 无 libx264 → 老板 11-18 拍 A 方案，v75 落地。
+- WebGL2 网格线：维持固定跨度线框（老板未再提，列入低优先级）。
+- 引擎仓库未提交改动：已提交 `aa8cf00`；文档乱码已核查并修复（实际只有 `tests/README.md` 末尾 4 行）。
 
 ---
 

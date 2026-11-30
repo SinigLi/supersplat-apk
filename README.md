@@ -4,7 +4,7 @@
 > 机位系统、人偶动画、画幅取景、角色打标、图片/视频/音频工作台均为自研扩展。
 > Android 包名 `com.sinigli.supersplat`（保持覆盖安装兼容），应用显示名「摸鱼台」。
 
-**当前版本 v71**（2026-11-16）· 分支 `main` · 仓库 `github.com/SinigLi/supersplat-apk`
+**当前版本 v75**（2026-11-19）· 分支 `main` · 仓库 `github.com/SinigLi/supersplat-apk`
 
 ---
 
@@ -54,19 +54,19 @@ node tests/project.mjs                 # 27 项
 
 | 仓库 | 路径 | 作用 | 是否受 Git 管理 |
 |---|---|---|---|
-| **supersplat-apk** | `projects/supersplat-apk` | APK 壳 + `www/` 覆盖层 + 原生插件 + 测试 | ✅ 远端 `github.com/SinigLi/supersplat-apk` |
-| **supersplat-main** | `projects/supersplat-main` | 上游引擎 fork（SuperSplat 源码，含 `src/director.ts`） | ⚠️ **本地仓库，没有 remote**；改动只在本地 |
+| **supersplat-apk** | `development/projects/supersplat-apk` | APK 壳 + `www/` 覆盖层 + 原生插件 + 测试 | ✅ 远端 `github.com/SinigLi/supersplat-apk` |
+| **supersplat-main** | `development/projects/supersplat-main` | 上游引擎 fork（SuperSplat 源码，含 `src/director.ts`） | ⚠️ **本地仓库，没有 remote**；改动只在本地 |
 
 引擎改动**不会自动**进 APK，必须：
 
 ```bash
-cd projects/supersplat-main && npm run build     # 产出 dist
+cd ../supersplat-main && npm run build     # 产出 dist
 # 然后按 docs/RELEASE.md §2 把 dist 同步到 ../supersplat-apk/www
 ```
 
-> ⚠️ 引擎仓库当前有**未提交**的 WebGL2 桥改动（12 个改动文件 + 新增 `src/webgl-splat-renderer.ts`，
-> 约 +499/-45 行）。这些改动**已经构建并同步进 `www/index.js`**，所以 APK 里有桥，
-> 但引擎仓库自身的 Git 历史还停在 v48e。接手时请注意这个「已发布但未提交」的状态。
+> ✅ 引擎仓库已收口（2026-12-01，commit `aa8cf00`）：WebGL2 桥的 12 个改动文件 + 新增
+> `src/webgl-splat-renderer.ts`（约 +1016/-45）已正式提交入库，内容与已发布产物一致，
+> 工作区干净。构建日志已进 `.gitignore`，不再有「已发布但未提交」状态。
 
 ---
 
@@ -104,8 +104,9 @@ www/                       Capacitor webDir（引擎构建产物 + 覆盖层）
   dock.js (96KB)           移动端三停靠组 UI + 导演台/机位面板（外挂层，不改引擎源码）
   mobile.js / mobile.css   body.mobile-mode 等小补充
 
-  ── 3D 兜底查看器（WebGPU 不可用时）──
-  viewer.html / viewer3d.js / viewer3d.css   只读 3D 查看器（v67，方案 B）
+  ── 3D 场景工作台（WebGPU 不可用时）──
+  viewer.html / viewer3d.js / viewer3d.css   3D 场景工作台：v67 只读查看器 →
+                                            v68 起可摆人偶/道具、拖拽缩放旋转、存回 project.json
 
   ── 通用 ──
   progress.js              统一进度浮层（window.Prog）
@@ -118,7 +119,7 @@ android/app/src/main/java/com/sinigli/supersplat/
   MainActivity.java        插件注册
   SaveImagePlugin.java     照片输出：相册 / 另存为 / 分享
   MediaServerPlugin.java   本地 HTTP 服务：SAF 目录索引、Range 服务、clips/ 子目录、CSV 探测
-  MediaTranscodePlugin.java ffmpeg-kit 转码 + 编解码器诊断
+  MediaTranscodePlugin.java ffmpeg-kit 转码 + 编解码器诊断（v75 起无 UI 入口，能力保留）
   ExtractPlugin.java       解压
   DebugLogPlugin.java      真机日志回传
 
@@ -142,7 +143,7 @@ DOCK.md                    停靠组 UI 架构与真机事故红线
 |---|---|---|
 | **README.md**（本文） | 新人入口、双仓库、快速开始 | 第一天 |
 | **docs/HANDOVER.md** | **交接与当前状态**：仓库关系、开发/测试流程、未完成项、真机环境 | **接手第一份读这个** |
-| **docs/RELEASE.md** | 构建与发版手册、逐版本变更史（v1→v71） | 出包前 / 查「某功能哪个版本加的」 |
+| **docs/RELEASE.md** | 构建与发版手册、逐版本变更史（v1→v75） | 出包前 / 查「某功能哪个版本加的」 |
 | **docs/BACKLOG.md** | 真机 Bug 与优化清单、老板原始描述、处理状态 | 接手待办前 |
 | **docs/KNOWN-ISSUES.md** | 未解决/已解决疑难问题（ISS-001 缩略图、ISS-003 10bit） | 遇到怪问题时先查 |
 | **docs/DIRECTOR.md** | 导演台架构 / API / 资产流水线 / 版本史（54KB，最全） | 改导演台 |
@@ -159,7 +160,7 @@ DOCK.md                    停靠组 UI 架构与真机事故红线
 
 ---
 
-## 4. 当前状态（v71，2026-11-16）
+## 4. 当前状态（v75，2026-11-19）
 
 ### 已交付并验证
 
@@ -171,19 +172,21 @@ DOCK.md                    停靠组 UI 架构与真机事故红线
 | 角色打标（遮罩绘制、ComfyUI 格式导出） | ✅ 稳定 |
 | 视频工作台（分镜 CSV、多帧点、clips/ 自动加载） | ✅ v71 修完 |
 | 音频工作台 | ✅ 可用 |
+| 解压中心（ZIP/7z/分卷自动拼接） | ✅ 稳定 |
 | 导演台（人偶/道具/机位/游标/变换） | ✅ WebGPU 设备完整可用 |
 | **WebGL2 兜底（M6 等无 WebGPU 设备）** | ✅ v71 起可摆人偶、拖动整层、选点放游标（能力有取舍，见下） |
+| **3D 场景工作台（无 WebGPU）** | ✅ v68 起：摆人偶/道具、拖拽缩放旋转、存回工程 |
+| 启动诊断面板 | ✅ v65 起：崩溃自动弹面板，一键复制/重测/存日志 |
 
 ### 已知限制 / 未完成
 
 | 项 | 说明 | 详见 |
 |---|---|---|
-| **10bit H.264 视频打不开** | M6 硬件解码器不支持 High10；ffmpeg-kit LGPL 包无 libx264，软件编码这条路不存在。v71 已加诊断，**方案待老板拍板** | `KNOWN-ISSUES.md` ISS-003 |
+| **10bit H.264 视频打不开** | M6 硬件解码器不支持 High10；ffmpeg-kit LGPL 包无 libx264，软件编码这条路不存在。**v75 已定案（A 方案）：App 内不做转码，只给格式说明面板 + ffmpeg/HandBrake 命令，素材在 PC 侧转 8bit** | `KNOWN-ISSUES.md` ISS-003 |
 | **WebGL2 下缺部分编辑能力** | 颜色匹配 / 直方图 / 按值筛选（全依赖 compute）—— 取舍见 PLAN 文档 §5 | `PLAN-WEBGL2-BRIDGE.md` |
 | **画笔刷选（footprint select）** | WebGL2 下未实现 | 同上 |
-| **引擎仓库改动未提交** | 12 文件 + 1 新文件仍在工作区 | 见本文 §1 |
 | 首次进工程缩略图偏慢 | 4K 片段解码慢（体验项） | `KNOWN-ISSUES.md` ISS-002 |
-| `KNOWN-ISSUES.md` 部分历史段落乱码 | 早期 PowerShell 重定向写坏，内容可从 RELEASE.md 复原 | — |
+| `tests/README.md` 末尾 4 行乱码 | 2026-11-30 迁移时写坏（U+FFFD），正文已重写复原；其余文档编码正常 | — |
 
 ### 真机测试机
 
@@ -199,7 +202,7 @@ DOCK.md                    停靠组 UI 架构与真机事故红线
 ## 5. 快速开始（详细）
 
 ```bash
-cd projects/supersplat-apk
+cd development/projects/supersplat-apk
 
 # ── 本地验证（headless Edge，脚本自起静态服务）──
 
@@ -219,6 +222,7 @@ node tests/storyboard.test.cjs   # 分镜 CSV
 # 3D / WebGL2 相关（改引擎后必跑）
 node tests/probe-v69-webgl2.mjs  # WebGL2 桥验收 11 项
 node tests/probe-v71.mjs         # v71 四项修复验收
+# v72~v75 的探针当时跑在 temp/ 下，未入库（详见 MYT-0001 登记表）
 
 # 完整清单见 tests/README.md
 

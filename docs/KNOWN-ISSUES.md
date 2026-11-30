@@ -230,9 +230,10 @@ function thumbApply(box, jpeg) {
 
 ---
 
-## ISS-003：10bit H.264 素材本机打不开 / 转码未成功 —— **诊断已就绪，方案待定（v71）**
+## ISS-003：10bit H.264 素材本机打不开 —— **已定案 A 方案（v75），不再走 App 内转码**
 
-- **状态**：未解决。v71 只加了诊断能力，转码本身还没跑通。
+- **状态**：**已定案（2026-11-18 老板拍 A 方案，v75 落地）**。App 内不再做转码，改为格式说明面板 + PC 侧预处理。
+- **结论**：本机**无解**（硬件解码器无 High10、LGPL 包无 libx264），不是 App bug，是素材规格不匹配。
 - **设备**：HUAWEI SCM-AL09（M6，Android 10，Kirin 980）
 
 ### 现象
@@ -295,14 +296,26 @@ SAF 原文件 → 缓存临时文件 → ffmpeg 软件解码 10bit
 | `hasMediaCodecH264=false` | 该机型没有可用硬件 AVC 编码器 | 转码不可行，只能换路 |
 | 解码阶段就失败 | ffmpeg 侧解不开 10bit | 检查解码器注册；或换全量 GPL 包 |
 
-**换路备选（都不便宜，需老板拍板）**：
+**换路备选（2026-11-18 已选第 2 条 = PC 端预处理）**：
 
 1. **全量 GPL 版 ffmpeg-kit**：带 libx264，软件编码 8bit。代价：APK 再涨 30MB+，且 GPL 传染（整个 App 需按 GPL 分发）。
 2. **PC 端预处理**：素材在电脑上先批量转 8bit 再拷进手机。零 App 改动，但每次换素材都要多一步。
 3. **换播放内核**：不走 `<video>`，改用 WebCodecs 或第三方软解库。工作量大，且 4K 软解在 Kirin 980 上大概率跑不动。
 
+### 最终处置（v75 起）
+
+| 项 | 结论 |
+|---|---|
+| App 内转码 | ❌ 已移除 UI 入口（JS 侧 `startTranscode`/`showTranscodeDiag`/`ensureWriteAccess` 删除） |
+| Java 插件 | 保留 `MediaTranscodePlugin`（能力在、无入口），便于将来换 GPL 版 ffmpeg-kit 时复活 |
+| 用户侧替代 | 视频工作台顶栏 📄 **格式说明面板**：说明失败原因 / 目标规格（8bit H.264 Baseline / Main / High，yuv420p）/ ffmpeg 与 HandBrake 命令 |
+| 素材流水线 | 素材在 **PC 侧先转 8bit** 再拷进手机（工作流固化脚本尚待安排） |
+
+v72~v74 期间的尝试（门禁修复 / clipsUri / 原生崩溃抢修）已全部并入代码历史，
+对应提交见 `docs/RELEASE.md` v72~v74 行；转码线程 Died 的根本原因是 Kirin 980 上 4K 软/硬编组合直接 OOM 被杀。
+
 ### 相关文档
 
-- `docs/RELEASE.md` v68 / v71 行
+- `docs/RELEASE.md` v68 / v71 / **v72 / v73 / v74 / v75** 行
 - `docs/BACKLOG.md` B-2026-11-15-3
 - 源码：`android/app/src/main/java/com/sinigli/supersplat/MediaTranscodePlugin.java`

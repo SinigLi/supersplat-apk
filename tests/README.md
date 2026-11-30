@@ -1,9 +1,9 @@
 # tests/ — 回归与验收探针
 
-全部脚本都在**仓库根目录**执行（`cd projects/supersplat-apk`），因为静态服务根 = 当前工作目录：
+全部脚本都在**仓库根目录**执行（`cd development/projects/supersplat-apk`），因为静态服务根 = 当前工作目录：
 
 ```bash
-cd projects/supersplat-apk
+cd development/projects/supersplat-apk
 node tests/<脚本>
 ```
 
@@ -126,7 +126,7 @@ node tests/v61f-dom.mjs          # 真机链路复现 8 项         ← 现行
 4. 新版本探针**只加不改**：旧探针若语义被新版本有意反转，就地更新并在注释写明原因（见 `probe-v61e.cjs` 头）。
 5. 一次性排查脚本用完请移到 `archive/`，并在 `archive/README.md` 补一行。
 
-> 2026-11-30 �ֿ����� projects/ Ǩ�� `development/projects/supersplat-apk`���ϰ��İ���� QA����
-> �ű���·���ѹ淶����������Բֿ����cwd = �ֿ�������� cwd ������� `__dirname` �Ƶ���
-> ���� probe-vXX ���� `fullstack_workspace/temp/` ��һ������ϲ������������������
-> ��Щ̽�밴 archive ����Դ�������ά����
+> 2026-11-30 仓库已随 projects/ 迁至 `development/projects/supersplat-apk`（老板拍板配合 QA）。
+> 脚本内路径已规范化：优先相对仓库根（cwd = 仓库根），无 cwd 假设的用 `__dirname` 推导；
+> 个别 probe-vXX 引用 `fullstack_workspace/temp/` 的一次性诊断产物，那批产物已清理，
+> 这些探针按 archive 语义对待，不再维护。

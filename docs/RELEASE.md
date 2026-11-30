@@ -1,14 +1,16 @@
 # 构建与发版手册
 
-> 版本：v71（2026-11-16） · 适用：`supersplat-apk` + `../supersplat-main`
+> 版本：v75（2026-11-19） · 适用：`supersplat-apk` + `../supersplat-main`
 > 相关：`docs/HANDOVER.md`（交接与当前状态）· `docs/DIRECTOR.md`（导演台）· `docs/PROJECTS.md`（工程管理）· `docs/BACKLOG.md`（问题清单）
 
 ## 0. 两个仓库的分工
 
 | 仓库 | 内容 | 是否需要 push |
 |---|---|---|
-| `projects/supersplat-main` | SuperSplat 引擎 fork，导演台在 `src/director.ts` | **不需要**（无远端），提交仅作本地历史 |
-| `projects/supersplat-apk` | Capacitor 壳 + `www/` 产物 + 原生插件 | 需要，push 触发 CI |
+| `supersplat-main` | SuperSplat 引擎 fork，导演台在 `src/director.ts` | **不需要**（无远端），提交仅作本地历史 |
+| `supersplat-apk` | Capacitor 壳 + `www/` 产物 + 原生插件 | 需要，push 触发 CI |
+
+> 两个仓库均在 `development/projects/` 下（2026-11-30 从 `fullstack_workspace/projects/` 迁入）。
 
 **APK 构建用的是 `supersplat-apk` 里已提交的 `www/index.js`**，不是引擎仓库。所以改了引擎必须经过 §2 的「构建 + 同步」再提交 APK 仓库，否则 CI 打出来的还是旧引擎。
 
@@ -41,7 +43,7 @@ node -e "const t=require('fs').readFileSync('www/index.js','utf8');
 ### 3.1 headless 回归（提交前必跑）
 
 ```bash
-cd projects/supersplat-apk      # 必须在仓库根执行，静态服务根 = cwd
+cd development/projects/supersplat-apk   # 必须在仓库根执行，静态服务根 = cwd
 node tests/director.mjs         # 期望 === 16/16 passed ===
 node tests/v13.mjs              # 期望 === 15/15 passed ===
 node tests/project.mjs          # 期望 === 27/27 passed ===（v29 内容寻址断言）
@@ -49,7 +51,12 @@ node tests/probe-empty-project.mjs   # 9/9
 node tests/probe-v29-migrate.mjs     # 13/13（legacy zip 流式迁移）
 node tests/probe-v30.mjs        # 24/24（方块/泼溅行/裁剪/复制/视口重置）
 node tests/probe-v31.mjs        # 13/13（方块入下拉/纯图标/原生列表隐藏/滑轨）
+node tests/probe-v69-webgl2.mjs # 11 项（WebGL2 桥，改引擎必跑）
+node tests/probe-v71.mjs        # 4 项（v71 修复）
 ```
+
+> v72~v75 的探针（probe-v72/73/74/75）当时跑在 `fullstack_workspace/temp/` 下，未入库；
+> 对应验证结论见各版本行与 `docs/KNOWN-ISSUES.md` ISS-003。
 
 脚本自起 `tools/dev/staticsrv.cjs` 与 headless Edge（WebGPU/ANGLE），端口各套件错开（4197–4200 / CDP 9257–9260）。跑完自动退出，约 30–60s/个。
 
@@ -166,6 +173,11 @@ Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
 | **v70** | **WebGL2 渲染桥正式打包 + 引擎闸门修复**（老板 2026-11-15）。<br>① 桥层完整纳入发版流水线（WebGLSplatRenderer 已在 v69 实现）。<br>② **engine-gate.js 是真阻塞**：探不到 WebGPU adapter 就整个不加载引擎（window.scene 不存在），M6 上只显示一句「本机显卡未提供 WebGPU 适配器」。改为：无 WebGPU 但有 WebGL2 时照常加载引擎走桥；index.html 的 engine-gate.js?v=66 升到 ?v=69（缓存戳不升会拿到旧闸门）。<br>③ 验收：WebGL2 启动、3000 splats、instancingCount=24、CPU 排序、样本数据真实 nan=0、人偶/整层变换生效、异常=0。<br>④ 交付：APK 49.3MB → 7z 24.3MB，飞书已发。<br>⑤ 踩坑：artifact 直连下载仅 26KB/s（38MB 要 20+ 分钟），走代理 7890 → 818KB/s、15 秒。 |
 | **v71** | **四项真机问题修复**（老板 2026-11-15）。<br>① **泼溅选点/游标点不动 → CPU 光线求交**：WebGL2 下没有 WebGPU 的深度 MRT 通道，camera.intersectMany 读回全空。新增 WebGLSplatRenderer.pickSplat()：CPU 光线×椭球求交，camera.intersectMany 在 scene.webglFallback 时路由到它，返回相同形状，上层无需改动。<br>**根因**：二次方程里 (射线起点 - 球心) 写成了 (球心 - 起点)，解出负根 → 静默失效。修正后 81 采样命中率 18→45，命中点表面误差 0.012（容差 0.25）。<br>② **网格和坐标轴没显示 → 线框网格 + 三色坐标轴**：infinite-grid 是全 WGSL（数组常量 + texture_2d + dpdx），WebGL2 编译失败，v69 主动跳过构造。改为固定跨度线框地面网格（20×20 单位、1 单位一格、5 格加粗）+ R/G/B 坐标轴，用 app.drawLine 画，每帧 138 条线。<br>③ **10bit 打不开 → 转码诊断**：新增 MediaTranscode.diagnostics()：ffmpeg-kit 版本、可用编解码器清单、上一条命令、上一条失败原因。长按视频工作台顶栏 🔧 弹出，同时写进 DebugLog。<br>**事实**：AAR 的 libavcodec.so 只有 h264_mediacodec（硬件），没有 libx264（LGPL 变体不带软件编码器）。<br>④ **加载错的 mp4 → clips/ 优先**：老板的分镜工程布局 = 父目录/clips/*.mp4 + 父目录/分镜清单.csv。原生新增 hasClips/clipsUri 返回、listFilesIn 列子目录、start 接受 subUri 索引子目录；JS 检测到 clips/ 就优先加载。findSiblingCsv 改为先找当前目录再反推父目录。<br>⑤ 回归：director 16/16、v13 15/15、project 27/27、v71 探针全绿。 |
 | **v71-hotfix** | **修 CI 编译错误**：MediaTranscodePlugin.java 中 tail(String,int) 重复定义（文件里已有）。删掉新增的重复方法，复用已有的。 |
+| **v72** | **10bit 门禁终于真正生效**（老板真机日志定位）：根因是 `probeCodec` 挂在了 MediaServer 插件上，而方法实际在 MediaTranscode 上 —— 门禁永远返回 null，代码在但不触发。改为先试 MediaTranscode、回退 MediaServer；`probeCodec` 传 `clipsUri` 而非 `folderUri`（文件在 clips/ 子目录里）；`resolveDocInTree` 改 `getDocumentId`（clipsUri 可能是文档 URI 不是 tree URI）。回归 director 16/16、v13 15/15、project 27/27。 |
+| **v73** | **转码也走 clipsUri + 原生子目录修复**：`transcode()` 传的是父目录 `folderUri`，文件却在 `clips/`，导致 94 个片段全部 `Invalid URI`；改 `clipsUri \|\| folderUri`。`ensureSubDir()` 用 `getTreeDocumentId()` 只对 tree:// 有效，tree 是 clips/ 文档 URI 时拼出非法 URI，改 `getDocumentId()` 通吃两种。v72 门禁修复已确认生效（日志 CODEC-BLOCK profile=16 High 10）。 |
+| **v74 / v74b** | **转码原生崩溃抢修**：真机日志显示转码线程 7 秒静默死亡（`tx write folder differs` 后无 TX ok / TX ERR，紧接冷启动诊断）—— 原生崩溃/OOM 杀，`catch(Exception)` 看不见。① 尝试顺序改为 **1080p 优先**（v73 是 4K 先跑，进程在 1080p 重试前就死了）；② `nlog()` 把原生阶段日志写进同一份 `cache/moyutai/debug.log`（DebugLogPlugin 导出那份），崩溃也留痕；③ `catch(Exception)` → `catch(Throwable)`；④ 换写目录时清 `clipsUri/clipsName/usedClips`，否则 folderUri 与 clipsUri 指向不同目录。v74b 修 CI 编译错误：Java 没有 `String(Uri)` 构造函数，改 `tree.toString()`。 |
+| **v75** | **放弃 App 内转码，改格式说明（老板 2026-11-18 决策：A 方案）**：设备硬解无 High10、ffmpeg-kit LGPL 无 libx264，软件编码这条路不存在。① 顶栏 🔧 → 📄 **格式说明面板**（为什么失败 / 需要什么规格 / ffmpeg+HandBrake 命令）；② 删 JS 侧 `startTranscode` / `showTranscodeDiag` / `ensureWriteAccess`（净减 176 行）；③ Java `MediaTranscodePlugin` 原样保留（能力在、无入口）；④ `clipsUri` 失效清理移入 `refreshFolder()`（原本在被删函数里，漏了会导致换目录后仍去旧 clips/ 找文件）。探针 19/19 过，APK 49.3MB → 7z 24.3MB，已发飞书。 |
+| **v75-docs / eng** | **仓库收口（2026-12-01）**：supersplat-main 引擎仓库正式提交 WebGL2 桥（12 修改 + 新增 `webgl-splat-renderer.ts`，commit `aa8cf00`，+1016/-45），终结「已构建发布但未提交」状态；`.gitignore` 加 `temp-build*.txt`。本次为纯文档/仓库治理，**未改任何 APK 代码，不出包**。 |
 > v48d/v48e 的完整设计与踩坑记录见 `docs/VIEWPORT-NAV.md`。
 > v49/v49b 的设计、决策与验证口径见 `docs/IMAGE-MODE.md`。
 > v63 的分卷导出规则与兜底链路见 `docs/SHARE-SPLIT.md`。
