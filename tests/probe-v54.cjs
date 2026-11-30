@@ -1,7 +1,7 @@
-/* v54 probe：debug_19 实锤「第二笔草稿未落盘」的双保险修复 */
+﻿/* v54 probe：debug_19 实锤「第二笔草稿未落盘」的双保险修复 */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

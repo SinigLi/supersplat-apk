@@ -1,7 +1,7 @@
-/* v53i probe：debug_15 崩溃 + 22:36 澄清语义 */
+﻿/* v53i probe：debug_15 崩溃 + 22:36 澄清语义 */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

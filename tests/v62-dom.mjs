@@ -1,4 +1,4 @@
-/* v62 DOM 冒烟：视频导出链路（debug_28 的 92% 闪退场景）
+﻿/* v62 DOM 冒烟：视频导出链路（debug_28 的 92% 闪退场景）
  * 断言：
  *  1) 导出全程分阶段日志（START / tagmask / char group pack / zip / shareFile）
  *  2) charcards.json 不再内嵌 base64 原图，只留路径（ZIP 里已有 chars_full/ 二进制）
@@ -7,8 +7,8 @@
  */
 'use strict';
 import { spawn } from 'child_process';
-const ROOT = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www';
-const SRV = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/tools/dev/staticsrv.cjs';
+const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
+const SRV = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/tools/dev/staticsrv.cjs';
 const PORT = 4256, CDP = 9312;
 const srv = spawn(process.execPath, [SRV, ROOT, String(PORT)], { stdio: 'ignore' });
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

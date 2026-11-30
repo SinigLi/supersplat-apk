@@ -1,4 +1,4 @@
-/* M5 探针升级：resolveTagMasks 逐字符检查 + zip 组包 + 回归
+﻿/* M5 探针升级：resolveTagMasks 逐字符检查 + zip 组包 + 回归
  * 之前 probe-v53-m4 31/31；这次加 M5 结构断言（静态）+ 动态单测（Node 可跑部分）。
  * 动态部分：buildExport 已在 export-chars 测过挂载；这里补「mask 路径进导出」验证。 */
 'use strict';
@@ -14,8 +14,8 @@ function check(name, cond) {
 }
 
 const fs = require('fs');
-const img = fs.readFileSync('F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www/img-ui.js', 'utf8');
-const av = fs.readFileSync('F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www/av-ui.js', 'utf8');
+const img = fs.readFileSync('F:/openclawhome/openclaw/development/projects/supersplat-apk/www/img-ui.js', 'utf8');
+const av = fs.readFileSync('F:/openclawhome/openclaw/development/projects/supersplat-apk/www/av-ui.js', 'utf8');
 
 /* --- M5 静态结构 --- */
 check('img-ui 导出 renderTagMaskCanvas', img.includes('renderTagMaskCanvas: renderTagMaskCanvas'));
@@ -50,7 +50,7 @@ check('zip 文件名 .zip 后缀', av.includes(`resolved.count > 0 ? '.zip' : '.
 }
 
 /* --- 回归：纯逻辑单测重跑等价（此文件里做轻量确认） --- */
-const cc = fs.readFileSync('F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www/charcards.js', 'utf8');
+const cc = fs.readFileSync('F:/openclawhome/openclaw/development/projects/supersplat-apk/www/charcards.js', 'utf8');
 check('charcards SCHEMA 不变', cc.includes("'moyutai.charcards.v1'"));
 
 console.log('========================');

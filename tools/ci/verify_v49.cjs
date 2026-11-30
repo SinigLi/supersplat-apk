@@ -1,4 +1,4 @@
-/* v49 门禁（正式版，随仓库走）：图片模式结构断言 + 模式契约双向校验
+﻿/* v49 门禁（正式版，随仓库走）：图片模式结构断言 + 模式契约双向校验
  *
  * 原断言 /type *= *['"]file['"][^>]*accept/ 的意图是「创建 file input 时
  * 不设置 accept 属性」。但 img-ui.js 的正确写法分了两行：
@@ -14,7 +14,7 @@
  *
  * 结构性检查更可靠：确认 input.type 赋值行与 accept 赋值行互斥。 */
 const { spawnSync } = require('child_process');
-const ROOT = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk';
+const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk';
 const ARG = process.argv[2] || 'dist/supersplat-v49-debug.apk';
 const APK = ARG.indexOf(':') > 0 ? ARG : ROOT + '/' + ARG.replace(/^\.\//, '');
 

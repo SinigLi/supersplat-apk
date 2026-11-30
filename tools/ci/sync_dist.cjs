@@ -1,4 +1,4 @@
-/* sync_dist.cjs — 把 supersplat-main/dist 同步到 supersplat-apk/www
+﻿/* sync_dist.cjs — 把 supersplat-main/dist 同步到 supersplat-apk/www
  *
  * 覆盖层受保护，绝不能被 dist 覆盖：
  *   www/dock.js  www/dock.css  www/mobile.css  www/mobile.js  www/index.html
@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const SRC = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-main/dist';
-const DST = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www';
+const DST = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
 
 const PROTECTED = new Set([
     'dock.js', 'dock.css', 'mobile.css', 'mobile.js', 'index.html',

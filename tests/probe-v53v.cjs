@@ -1,7 +1,7 @@
-/* v53v probe：19:54 两条（空白关闭面板 + 草稿恢复同步下拉） */
+﻿/* v53v probe：19:54 两条（空白关闭面板 + 草稿恢复同步下拉） */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

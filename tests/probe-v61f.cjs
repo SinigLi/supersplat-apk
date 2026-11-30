@@ -1,7 +1,7 @@
-/* probe-v61f：原图全量内嵌（不再有 2.5MB 上限）+ 借用必须读 IndexedDB */
+﻿/* probe-v61f：原图全量内嵌（不再有 2.5MB 上限）+ 借用必须读 IndexedDB */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 const check = (n, c, extra) => { if (c) { pass++; console.log('PASS ' + n + (extra ? ' | ' + extra : '')); } else { fail++; console.log('FAIL ' + n + (extra ? ' | ' + extra : '')); } };
 

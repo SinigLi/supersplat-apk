@@ -1,7 +1,7 @@
-/* v53x probe：草稿恢复后重绘遮罩（20:28「保存再进没效果」） */
+﻿/* v53x probe：草稿恢复后重绘遮罩（20:28「保存再进没效果」） */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

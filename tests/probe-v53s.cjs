@@ -1,7 +1,7 @@
-/* v53s probe：18:25 四条（复用 placePanel / free 残留 / 面板旁展开 / 图片模式不污染） */
+﻿/* v53s probe：18:25 四条（复用 placePanel / free 残留 / 面板旁展开 / 图片模式不污染） */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

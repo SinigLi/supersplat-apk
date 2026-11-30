@@ -1,4 +1,4 @@
-/* M4 probe：打标运行模式结构断言 + 单测兜底
+﻿/* M4 probe：打标运行模式结构断言 + 单测兜底
  * 覆盖：
  * 1. img-ui: openTagMode 存在且导出；saveAll tagMode 分流（img-* 隔离红线）
  * 2. tagmask key 规则（av-<proj>-tagmask-<markId|seg_frame>）+ imgmask.v2 结构
@@ -9,7 +9,7 @@
  */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

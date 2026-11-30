@@ -1,7 +1,7 @@
-/* v53l probe：00:25 两条（层列表只读） */
+﻿/* v53l probe：00:25 两条（层列表只读） */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

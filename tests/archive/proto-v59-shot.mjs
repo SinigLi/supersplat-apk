@@ -1,9 +1,9 @@
-/* 截图单独抓（页面打开 + 渲染后 captureScreenshot 存 workspace temp） */
+﻿/* 截图单独抓（页面打开 + 渲染后 captureScreenshot 存 workspace temp） */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 const PORT = 4201, CDP = 9266;
-const ROOT = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk';
+const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk';
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const srv = spawn(process.execPath, ['tools/dev/staticsrv.cjs', ROOT, String(PORT)], { stdio: 'ignore', cwd: ROOT });

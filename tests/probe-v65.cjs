@@ -1,4 +1,4 @@
-/* v65 probe：启动诊断层 —— 静态检查 + 真实 DOM 行为（headless Edge + CDP）
+﻿/* v65 probe：启动诊断层 —— 静态检查 + 真实 DOM 行为（headless Edge + CDP）
  *
  * 关键行为：
  *  1) boot-diag.js 是 <body> 里第一个脚本（必须抢在引擎之前接管 console/onerror）
@@ -13,7 +13,7 @@ const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
 
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 const WWW = WS + 'www/';
 const PORT = 4298;
 const CDP = 9388;

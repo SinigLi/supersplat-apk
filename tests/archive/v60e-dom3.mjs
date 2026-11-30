@@ -1,12 +1,12 @@
-/* okbar y=-20：说明有东西把它向上顶了 —— inline top:10px 被 buildTagBar 写了
+﻿/* okbar y=-20：说明有东西把它向上顶了 —— inline top:10px 被 buildTagBar 写了
  * 但 v60c-safe CSS 是 top:calc(env(safe-area-inset-top)+10px)；inline style.top='10px'（JS 213 行处）
  * 在 headless 中 env=0 → 10px。可 y=-20 意味着 top 不是 10。
  * 看 okbar HTML 实际 inline style 和 offsetParent。
  */
 'use strict';
 import { spawn } from 'node:child_process';
-const ROOT = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www';
-const SRV = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/tools/dev/staticsrv.cjs';
+const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
+const SRV = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/tools/dev/staticsrv.cjs';
 const PORT = 4236, CDP = 9292;
 const srv = spawn(process.execPath, [SRV, ROOT, String(PORT)], { stdio: 'ignore' });
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

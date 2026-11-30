@@ -1,4 +1,4 @@
-/* v53e probe：老板 18:22 六条的回归断言
+﻿/* v53e probe：老板 18:22 六条的回归断言
  * 1. 底条用 img-dock 结构 + img-handle + makeDraggable（移动悬浮）
  * 2. 撤销/重做按钮不在底条（左侧 undoBar 常驻不重复）
  * 3. 描述默认收藏：「描述」grp 按钮 → 弹出面板（select 默认列表 + input 自由输入）
@@ -8,7 +8,7 @@
  */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

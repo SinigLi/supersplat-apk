@@ -1,4 +1,4 @@
-/* v69 probe：marks 字段改名 + 默认词库修复 + 上一级分镜清单自动导入
+﻿/* v69 probe：marks 字段改名 + 默认词库修复 + 上一级分镜清单自动导入
  *
  * 老板 2026-11-15 三条要求：
  *  ① marks.json 用 global_desc / prompt_extend 替代 orig_char_desc / dest_char_desc
@@ -10,7 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 const WWW = WS + 'www/';
 
 let pass = 0, fail = 0;

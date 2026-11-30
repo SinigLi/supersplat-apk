@@ -1,9 +1,9 @@
-/* probe-v60i：只建遮罩层不画笔 → 导出 JSON 仍带 name + 两个描述（无 mask）
+﻿/* probe-v60i：只建遮罩层不画笔 → 导出 JSON 仍带 name + 两个描述（无 mask）
  * 覆盖：层名命中角色卡 / 层名不匹配角色卡（改名兜底）
  */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 const check = (n, c) => { if (c) { pass++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n); } };
 

@@ -1,4 +1,4 @@
-/* v66 probe：三维能力闸门 + 无 3D 时 App 仍然可用
+﻿/* v66 probe：三维能力闸门 + 无 3D 时 App 仍然可用
  *
  * 三种场景（都注入 requestAdapter 覆写，不动引擎）：
  *   A. WebGPU 正常（不覆写）   → 引擎加载，无 banner
@@ -11,7 +11,7 @@ const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
 
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 const WWW = WS + 'www/';
 const PORT = 4301;
 const CDP = 9396;

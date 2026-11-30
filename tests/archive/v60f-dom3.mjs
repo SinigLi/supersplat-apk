@@ -1,10 +1,10 @@
-/* 删除按钮点击没生效（removed=0）—— .img-layer-rm 选择器可能不对，或行在弹层面板里
+﻿/* 删除按钮点击没生效（removed=0）—— .img-layer-rm 选择器可能不对，或行在弹层面板里
  * renderLayersPanel 输出到哪个容器？查 layersPanel 定义 + rm 行的真实容器。
  */
 'use strict';
 import { spawn } from 'node:child_process';
-const ROOT = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www';
-const SRV = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/tools/dev/staticsrv.cjs';
+const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
+const SRV = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/tools/dev/staticsrv.cjs';
 const PORT = 4239, CDP = 9295;
 const srv = spawn(process.execPath, [SRV, ROOT, String(PORT)], { stdio: 'ignore' });
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

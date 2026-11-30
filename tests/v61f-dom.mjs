@@ -1,12 +1,12 @@
-/* v61f-DOM：真机场景复现
+﻿/* v61f-DOM：真机场景复现
  * 1) 已有卡组（原图在 IndexedDB，localStorage 里只剩头像）
  * 2) 导入一个「只写路径引用、没有内联图」的旧 JSON
  * 3) 断言：导入后的卡组重新导出时 chars_full 图片与 imgFull 都在
  */
 'use strict';
 import { spawn } from 'child_process';
-const ROOT = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www';
-const SRV = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/tools/dev/staticsrv.cjs';
+const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
+const SRV = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/tools/dev/staticsrv.cjs';
 const PORT = 4255, CDP = 9311;
 const srv = spawn(process.execPath, [SRV, ROOT, String(PORT)], { stdio: 'ignore' });
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

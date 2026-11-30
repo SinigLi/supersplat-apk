@@ -1,6 +1,6 @@
-/* r3 页面诊断：抓异常 + DOM 状态 */
+﻿/* r3 页面诊断：抓异常 + DOM 状态 */
 import { spawn } from 'node:child_process';
-const ROOT = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk';
+const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk';
 const PORT = 4211, CDP = 9271;
 const srv = spawn(process.execPath, ['tools/dev/staticsrv.cjs', ROOT, String(PORT)], { stdio: 'ignore', cwd: ROOT });
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

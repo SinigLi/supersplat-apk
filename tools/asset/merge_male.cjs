@@ -1,11 +1,11 @@
-/* merge_male.cjs - male.glb 精简重建（映射表清掉动画库里的人偶资产） */
+﻿/* merge_male.cjs - male.glb 精简重建（映射表清掉动画库里的人偶资产） */
 const fs = require('fs');
 const path = require('path');
 const { NodeIO } = require('@gltf-transform/core');
 const { mergeDocuments, unpartition, prune } = require('@gltf-transform/functions');
 
 const BASE = 'F:/openclawhome/openclaw/game_artist_workspace/tools/3D-models/blender-addon';
-const APK = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk';
+const APK = 'F:/openclawhome/openclaw/development/projects/supersplat-apk';
 const DIR = path.join(APK, 'www/static/director');
 const ANIM = path.join(APK, 'assets_src/UAL1_Standard.glb');   // UAL1 动画库（43 clips, 65 关节）
 const io = new NodeIO();

@@ -1,4 +1,4 @@
-/* openTagMode 里 buildTagBar() 在 try 里。DOM 冒烟里 openTagMode 返回 OK，
+﻿/* openTagMode 里 buildTagBar() 在 try 里。DOM 冒烟里 openTagMode 返回 OK，
  * 但 okbar/tagbar 都查不到 → buildTagBar 可能在 S.tagBarBuilt 已 true 时被跳过？
  * 不对，首次调用。或者 build() 里 buildTagBar 之前抛错？不对——返回 OK 说明 try 没抛。
  * 等等：buildTagBar 里 L1693 `if (S.tagBarBuilt) return;` —— build() 会不会调用 buildTagBar？
@@ -10,8 +10,8 @@
  */
 'use strict';
 import { spawn } from 'node:child_process';
-const ROOT = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www';
-const SRV = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/tools/dev/staticsrv.cjs';
+const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
+const SRV = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/tools/dev/staticsrv.cjs';
 const PORT = 4234, CDP = 9290;
 const srv = spawn(process.execPath, [SRV, ROOT, String(PORT)], { stdio: 'ignore' });
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

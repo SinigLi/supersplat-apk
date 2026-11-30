@@ -1,4 +1,4 @@
-/* cardgroups 单测：多套卡组 CRUD / 迁移幂等 / 校验 */
+﻿/* cardgroups 单测：多套卡组 CRUD / 迁移幂等 / 校验 */
 'use strict';
 /* mock localStorage */
 const store = {};
@@ -13,7 +13,7 @@ global.window = global;
 
 const fs = require('fs');
 const path = require('path');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 eval(fs.readFileSync(path.join(WS, 'www/charcards.js'), 'utf8'));
 eval(fs.readFileSync(path.join(WS, 'www/cardgroups.js'), 'utf8'));
 const CC = global.CC, CCG = global.CCG;

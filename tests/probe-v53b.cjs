@@ -1,4 +1,4 @@
-/* v53b probe：老板真机反馈五条的回归断言
+﻿/* v53b probe：老板真机反馈五条的回归断言
  * 1 视频页顶部 🎭 角色卡按钮（posEl 内 char-chip）
  * 2 打标页顶部=视频专用按钮（确认/取消），图片模式按钮隐藏（back/save/share/reload/undo）
  * 3 图片模式兼容（tagMode 分支守卫：saveAll 先 return，普通模式照旧 saveStrokes/saveMeta；
@@ -8,7 +8,7 @@
  */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

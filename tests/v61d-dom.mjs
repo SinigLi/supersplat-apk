@@ -1,10 +1,10 @@
-/* v61d DOM 冒烟：从导出的 ZIP 里单独取 charcards.json 再导入，头像必须回来
+﻿/* v61d DOM 冒烟：从导出的 ZIP 里单独取 charcards.json 再导入，头像必须回来
  * （复现 debug_26：file=charcards.json inlineImgs=0 fileRefs=11）
  */
 'use strict';
 import { spawn } from 'child_process';
-const ROOT = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www';
-const SRV = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/tools/dev/staticsrv.cjs';
+const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
+const SRV = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/tools/dev/staticsrv.cjs';
 const PORT = 4253, CDP = 9309;
 const srv = spawn(process.execPath, [SRV, ROOT, String(PORT)], { stdio: 'ignore' });
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

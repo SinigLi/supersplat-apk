@@ -1,6 +1,6 @@
-/* 还是 undefined → 页面根本没跑脚本。检查 headless 里实际 URL / DOM 状态 */
+﻿/* 还是 undefined → 页面根本没跑脚本。检查 headless 里实际 URL / DOM 状态 */
 import { spawn } from 'node:child_process';
-const ROOT = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www';
+const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
 const PORT = 4223, CDP = 9283;
 const srv = spawn(process.execPath, ['tools/dev/staticsrv.cjs', ROOT, String(PORT)], { stdio: 'ignore' });
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

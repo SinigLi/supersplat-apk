@@ -1,4 +1,4 @@
-/* v49 图片模式探针：M1+M2 门禁
+﻿/* v49 图片模式探针：M1+M2 门禁
  * 走静态服务器 + headless Edge，真实 pointer 事件驱动。
  * 覆盖：模式四选一、创建、路由、导入、笔画、撤销重做、反选、导出 alpha。 */
 const { spawn } = require('child_process');
@@ -6,7 +6,7 @@ const http = require('http');
 const path = require('path');
 const fs = require('fs');
 
-const ROOT = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk';
+const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk';
 const WWW = ROOT + '/www';
 const PORT = 4331, CDP_PORT = 9331;
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

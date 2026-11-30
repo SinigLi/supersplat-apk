@@ -1,11 +1,11 @@
-/* v56 探针：
+﻿/* v56 探针：
  * ① 静态断言：renderTagMaskCanvas 改为黑底 + destination-out 抠洞
  * ② 极性基准：用老板给的 ComfyUI 正确样本 gpt_fixed.png 的口径做对照——
  *    黑底不透明 (alpha=255)，形状透明 (alpha=0)，无纯白形状像素
  * ③ 回归锚：v53x/v53y/v54/v55 系列语义未被破坏 */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

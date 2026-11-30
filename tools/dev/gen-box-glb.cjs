@@ -1,4 +1,4 @@
-// gen-box-glb: regenerate static/director/box.glb (white unit cube, glTF 2.0).
+﻿// gen-box-glb: regenerate static/director/box.glb (white unit cube, glTF 2.0).
 // JSON chunk padded with 0x20, BIN with 0x00 (strict parsers reject zero-padded JSON).
 // Usage: node tools/dev/gen-box-glb.cjs  (writes into BOTH repos' static/director/)
 // 单位立方体（1x1x1，中心在原点），灰色 PBR 材质 —— 和 PlayCanvas 程序方块同尺寸语义，
@@ -82,7 +82,7 @@ const glb = Buffer.concat([header, jhdr, json, bhdr, bin]);
 
 const targets = [
     'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-main/static/director/box.glb',
-    'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www/static/director/box.glb'
+    'F:/openclawhome/openclaw/development/projects/supersplat-apk/www/static/director/box.glb'
 ];
 for (const t of targets) {
     fs.writeFileSync(t, glb);

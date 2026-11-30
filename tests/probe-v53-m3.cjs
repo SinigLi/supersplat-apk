@@ -1,4 +1,4 @@
-/* M3 probe：av-ui 交互层 headless 验证
+﻿/* M3 probe：av-ui 交互层 headless 验证
  * 静态断言（无法起完整视频工程的文件，退化为代码结构断言 + 既有 probe 兜底）：
  * 1. btnChar 在 ovlEl 最前（并入前段上方位置 ✓）
  * 2. resolveTagTarget 四分支（split/multi/merge_prev/默认首帧）
@@ -8,7 +8,7 @@
  */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

@@ -1,9 +1,9 @@
-/* v61a DOM 冒烟（重写）：真实打开视频工程 → 点「导出」→ 捕获 shareFile 的 ZIP → 校验含 charcards.json + chars/*
+﻿/* v61a DOM 冒烟（重写）：真实打开视频工程 → 点「导出」→ 捕获 shareFile 的 ZIP → 校验含 charcards.json + chars/*
  */
 'use strict';
 import { spawn } from 'node:child_process';
-const ROOT = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www';
-const SRV = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/tools/dev/staticsrv.cjs';
+const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
+const SRV = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/tools/dev/staticsrv.cjs';
 const PORT = 4247, CDP = 9303;
 const srv = spawn(process.execPath, [SRV, ROOT, String(PORT)], { stdio: 'ignore' });
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

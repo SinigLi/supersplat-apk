@@ -1,11 +1,11 @@
-/* 决定性测试：正确模拟带时间间隔的双指捏合（让 midlen 逐帧更新）。
+﻿/* 决定性测试：正确模拟带时间间隔的双指捏合（让 midlen 逐帧更新）。
  * 对比游戏 vs 建模在「放大」和「缩小」两个方向的累计效果。 */
 const { spawn } = require('child_process');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
 
-const WWW = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www';
+const WWW = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
 const PORT = 4303;
 const CDP_PORT = 9293;
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

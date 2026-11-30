@@ -1,7 +1,7 @@
-/* v55 probe：22:26 两条（下拉默认第一个遮罩层角色 + 全停确认清草稿） */
+﻿/* v55 probe：22:26 两条（下拉默认第一个遮罩层角色 + 全停确认清草稿） */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

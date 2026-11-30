@@ -1,10 +1,10 @@
-/* v60i DOM 证据：打标页只建遮罩层不画笔 → onDone 应返回含 name+desc 的 entries（mask 为空）
+﻿/* v60i DOM 证据：打标页只建遮罩层不画笔 → onDone 应返回含 name+desc 的 entries（mask 为空）
  * 并验证 buildExport 后 JSON 里有 name / orig_char_desc / dest_char_desc
  */
 'use strict';
 import { spawn } from 'node:child_process';
-const ROOT = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www';
-const SRV = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/tools/dev/staticsrv.cjs';
+const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
+const SRV = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/tools/dev/staticsrv.cjs';
 const PORT = 4243, CDP = 9299;
 const srv = spawn(process.execPath, [SRV, ROOT, String(PORT)], { stdio: 'ignore' });
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

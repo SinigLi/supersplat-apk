@@ -1,12 +1,12 @@
-/* v61b DOM 冒烟：进度条 + 角色组 zip 往返导入
+﻿/* v61b DOM 冒烟：进度条 + 角色组 zip 往返导入
  * 1) Prog 存在且 show/set/done/hide 生效（DOM 上有 .prog-mask / .prog-bar 宽度）
  * 2) 卡组导出 zip → 用 exportPlan+importFromParts 往返，图片必须全部回来（含带空格名）
  * 3) 走真实 importFile 路径：stub <input type=file> 难，改为直接调 CC.importFromParts（同一条链路）
  */
 'use strict';
 import { spawn } from 'node:child_process';
-const ROOT = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www';
-const SRV = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/tools/dev/staticsrv.cjs';
+const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
+const SRV = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/tools/dev/staticsrv.cjs';
 const PORT = 4251, CDP = 9307;
 const srv = spawn(process.execPath, [SRV, ROOT, String(PORT)], { stdio: 'ignore' });
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

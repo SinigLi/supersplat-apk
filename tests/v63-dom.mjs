@@ -1,4 +1,4 @@
-/* v63-DOM：视频导出超限自动分卷（把阈值调小以便 headless 里触发）
+﻿/* v63-DOM：视频导出超限自动分卷（把阈值调小以便 headless 里触发）
  * 断言：
  *  1) 导出体积超过 limit 时切成多卷，卷名 <原名>.001/.002
  *  2) 走 sharePaths 一次多选分享（不逐卷弹面板）
@@ -7,8 +7,8 @@
  */
 'use strict';
 import { spawn } from 'child_process';
-const ROOT = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/www';
-const SRV = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/tools/dev/staticsrv.cjs';
+const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
+const SRV = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/tools/dev/staticsrv.cjs';
 const PORT = 4257, CDP = 9313;
 const srv = spawn(process.execPath, [SRV, ROOT, String(PORT)], { stdio: 'ignore' });
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

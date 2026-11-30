@@ -1,7 +1,7 @@
-/* probe-v61a：视频导出附带角色组（复用 CC.exportPlan）+ validData v1/v2 兼容 */
+﻿/* probe-v61a：视频导出附带角色组（复用 CC.exportPlan）+ validData v1/v2 兼容 */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 const check = (n, c) => { if (c) { pass++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n); } };
 

@@ -1,7 +1,7 @@
-/* probe-v60f：打标模式可删光遮罩层（0 层确认 = 清除该帧打标）静态契约 */
+﻿/* probe-v60f：打标模式可删光遮罩层（0 层确认 = 清除该帧打标）静态契约 */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 const check = (n, c) => { if (c) { pass++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n); } };
 

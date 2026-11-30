@@ -1,4 +1,4 @@
-/* probe-v64：分卷阈值上调到 500MB/450MB，且不支持多选分享时不分卷
+﻿/* probe-v64：分卷阈值上调到 500MB/450MB，且不支持多选分享时不分卷
  *
  * 老板 2026-11-13 把 OpenClaw/飞书侧单文件上限从 30MB 调到 500MB。
  * 分卷的唯一理由是传输端上限；环境本身交不出多卷（无 Filesystem 写缓存
@@ -6,7 +6,7 @@
  */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-apk/';
+const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
 let pass = 0, fail = 0;
 const check = (n, c, extra) => { if (c) { pass++; console.log('PASS ' + n + (extra ? ' | ' + extra : '')); } else { fail++; console.log('FAIL ' + n + (extra ? ' | ' + extra : '')); } };
 
