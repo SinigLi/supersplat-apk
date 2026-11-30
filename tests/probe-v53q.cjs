@@ -1,7 +1,7 @@
 ﻿/* v53q probe：吸附时清除内联坐标（截图 16:08 栏钉在画面中央的根因） */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
+const WS = '';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

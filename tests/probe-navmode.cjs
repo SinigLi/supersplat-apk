@@ -5,7 +5,7 @@ const http = require('http');
 const path = require('path');
 const fs = require('fs');
 
-const WWW = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
+const WWW = 'www';
 const PORT = 4303;
 const CDP_PORT = 9293;
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

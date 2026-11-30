@@ -1,7 +1,7 @@
 ﻿/* v53h probe：22:05 五条反馈回归 */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
+const WS = '';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

@@ -1,7 +1,7 @@
 ﻿/* v53r probe：停靠方向跟随 dock 原生（顶=横排、底=横排居中、左右=窄竖排） */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
+const WS = '';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

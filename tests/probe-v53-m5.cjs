@@ -14,8 +14,8 @@ function check(name, cond) {
 }
 
 const fs = require('fs');
-const img = fs.readFileSync('F:/openclawhome/openclaw/development/projects/supersplat-apk/www/img-ui.js', 'utf8');
-const av = fs.readFileSync('F:/openclawhome/openclaw/development/projects/supersplat-apk/www/av-ui.js', 'utf8');
+const img = fs.readFileSync('www/img-ui.js', 'utf8');
+const av = fs.readFileSync('www/av-ui.js', 'utf8');
 
 /* --- M5 静态结构 --- */
 check('img-ui 导出 renderTagMaskCanvas', img.includes('renderTagMaskCanvas: renderTagMaskCanvas'));
@@ -50,7 +50,7 @@ check('zip 文件名 .zip 后缀', av.includes(`resolved.count > 0 ? '.zip' : '.
 }
 
 /* --- 回归：纯逻辑单测重跑等价（此文件里做轻量确认） --- */
-const cc = fs.readFileSync('F:/openclawhome/openclaw/development/projects/supersplat-apk/www/charcards.js', 'utf8');
+const cc = fs.readFileSync('www/charcards.js', 'utf8');
 check('charcards SCHEMA 不变', cc.includes("'moyutai.charcards.v1'"));
 
 console.log('========================');

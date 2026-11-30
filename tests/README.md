@@ -125,3 +125,8 @@ node tests/v61f-dom.mjs          # 真机链路复现 8 项         ← 现行
 3. DOM 冒烟要**走真实入口**（点按钮 / 走 `importFile` / 走导出按钮），别直接调内部函数——内部函数过了、UI 断了才是真机翻车的主因。
 4. 新版本探针**只加不改**：旧探针若语义被新版本有意反转，就地更新并在注释写明原因（见 `probe-v61e.cjs` 头）。
 5. 一次性排查脚本用完请移到 `archive/`，并在 `archive/README.md` 补一行。
+
+> 2026-11-30 �ֿ����� projects/ Ǩ�� `development/projects/supersplat-apk`���ϰ��İ���� QA����
+> �ű���·���ѹ淶����������Բֿ����cwd = �ֿ�������� cwd ������� `__dirname` �Ƶ���
+> ���� probe-vXX ���� `fullstack_workspace/temp/` ��һ������ϲ������������������
+> ��Щ̽�밴 archive ����Դ�������ά����

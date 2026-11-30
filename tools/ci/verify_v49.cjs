@@ -14,7 +14,7 @@
  *
  * 结构性检查更可靠：确认 input.type 赋值行与 accept 赋值行互斥。 */
 const { spawnSync } = require('child_process');
-const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk';
+const ROOT = path.join(__dirname, '..', '..');
 const ARG = process.argv[2] || 'dist/supersplat-v49-debug.apk';
 const APK = ARG.indexOf(':') > 0 ? ARG : ROOT + '/' + ARG.replace(/^\.\//, '');
 

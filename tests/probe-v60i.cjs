@@ -3,7 +3,7 @@
  */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
+const WS = '';
 let pass = 0, fail = 0;
 const check = (n, c) => { if (c) { pass++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n); } };
 

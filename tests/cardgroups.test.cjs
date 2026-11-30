@@ -13,7 +13,7 @@ global.window = global;
 
 const fs = require('fs');
 const path = require('path');
-const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
+const WS = '';
 eval(fs.readFileSync(path.join(WS, 'www/charcards.js'), 'utf8'));
 eval(fs.readFileSync(path.join(WS, 'www/cardgroups.js'), 'utf8'));
 const CC = global.CC, CCG = global.CCG;

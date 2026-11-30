@@ -5,7 +5,7 @@
  * ③ 回归锚：v53x/v53y/v54/v55 系列语义未被破坏 */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
+const WS = '';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

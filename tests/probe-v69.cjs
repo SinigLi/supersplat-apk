@@ -10,7 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
+const WS = '';
 const WWW = WS + 'www/';
 
 let pass = 0, fail = 0;

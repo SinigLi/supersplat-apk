@@ -1,7 +1,7 @@
 ﻿/* probe-v61d：导出 JSON 内嵌头像 + 缺图时从同名角色借用 */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
+const WS = '';
 let pass = 0, fail = 0;
 const check = (n, c) => { if (c) { pass++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n); } };
 

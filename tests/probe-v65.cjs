@@ -13,7 +13,7 @@ const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
 
-const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
+const WS = '';
 const WWW = WS + 'www/';
 const PORT = 4298;
 const CDP = 9388;

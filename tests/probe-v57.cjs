@@ -1,7 +1,7 @@
 ﻿/* v57 probe：已落盘 mask 在草稿层存在时重新栅格化（新极性），导出带 zip */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
+const WS = '';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

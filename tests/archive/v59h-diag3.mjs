@@ -1,7 +1,7 @@
 ﻿/* 语法 OK 但 __cardgroups undefined → IIFE 运行时抛错（CSS 注入或别处）。
  * 在页面里手动加载该脚本抓异常。 */
 import { spawn } from 'node:child_process';
-const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
+const ROOT = 'www';
 const PORT = 4224, CDP = 9284;
 const srv = spawn(process.execPath, ['tools/dev/staticsrv.cjs', ROOT, String(PORT)], { stdio: 'ignore' });
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

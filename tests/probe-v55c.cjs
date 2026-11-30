@@ -1,7 +1,7 @@
 ﻿/* v55c probe：重开后下拉与层高亮同步（单一事实源=activeId） */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
+const WS = '';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

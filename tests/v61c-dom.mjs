@@ -4,8 +4,8 @@
  */
 'use strict';
 import { spawn } from 'child_process';
-const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
-const SRV = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/tools/dev/staticsrv.cjs';
+const ROOT = 'www';
+const SRV = 'tools/dev/staticsrv.cjs';
 const PORT = 4252, CDP = 9308;
 const srv = spawn(process.execPath, [SRV, ROOT, String(PORT)], { stdio: 'ignore' });
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

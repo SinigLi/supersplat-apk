@@ -1,7 +1,7 @@
 ﻿/* v53o probe：贴顶停靠被 .img-dock-top(row/top76) 干扰的覆盖修复 */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
+const WS = '';
 let pass = 0, fail = 0;
 function check(name, cond) {
     if (cond) { pass++; console.log('PASS ' + name); }

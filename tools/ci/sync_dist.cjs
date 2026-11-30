@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const SRC = 'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-main/dist';
-const DST = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
+const DST = path.join(__dirname, '..', '..', 'www');
 
 const PROTECTED = new Set([
     'dock.js', 'dock.css', 'mobile.css', 'mobile.js', 'index.html',

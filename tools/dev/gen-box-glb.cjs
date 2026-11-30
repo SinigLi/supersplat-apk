@@ -81,8 +81,8 @@ bhdr.writeUInt32LE(0x004E4942, 4); // BIN
 const glb = Buffer.concat([header, jhdr, json, bhdr, bin]);
 
 const targets = [
-    'F:/openclawhome/openclaw/fullstack_workspace/projects/supersplat-main/static/director/box.glb',
-    'F:/openclawhome/openclaw/development/projects/supersplat-apk/www/static/director/box.glb'
+    "F:/openclawhome/openclaw/development/projects/supersplat-main/static/director/box.glb",
+    path.join(__dirname, '..', '..', 'www', 'static', 'director', 'box.glb')
 ];
 for (const t of targets) {
     fs.writeFileSync(t, glb);

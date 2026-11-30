@@ -1,7 +1,7 @@
 ﻿/* probe-v60h：绘制守卫只认激活层（旧「启用」逻辑彻底下线）+ 单图片模式不受影响 */
 'use strict';
 const fs = require('fs');
-const WS = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/';
+const WS = '';
 let pass = 0, fail = 0;
 const check = (n, c) => { if (c) { pass++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n); } };
 

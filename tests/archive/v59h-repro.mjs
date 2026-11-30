@@ -1,8 +1,8 @@
 ﻿/* v59h 鐪熸満鍥炲綊锛氬紑濮嬮〉鐐桂煄寜閽?鈫?搴斿脊 sheet銆傛姄椤甸潰寮傚父銆?*/
 import { spawn } from 'node:child_process';
-const ROOT = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/www';
+const ROOT = 'www';
 const PORT = 4221, CDP = 9281;
-const SRV = 'F:/openclawhome/openclaw/development/projects/supersplat-apk/tools/dev/staticsrv.cjs';
+const SRV = 'tools/dev/staticsrv.cjs';
 const srv = spawn(process.execPath, [SRV, ROOT, String(PORT)], { stdio: 'ignore' });
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const e = spawn(EDGE, [

@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 global.window = global;
-require(path.join('F:/openclawhome/openclaw/development/projects/supersplat-apk/www/charcards.js'));
+require(path.join(__dirname, '..', 'www/charcards.js'));
 const C = global.CC;
 
 let pass = 0, fail = 0;
