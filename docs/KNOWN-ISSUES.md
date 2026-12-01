@@ -230,10 +230,10 @@ function thumbApply(box, jpeg) {
 
 ---
 
-## ISS-003：10bit H.264 素材本机打不开 —— **已定案 A 方案（v75），不再走 App 内转码**
+## ISS-003：10bit H.264 素材本机打不开 —— **已关闭（2026-12-01）：上游音视频流水线默认输出 8bit**
 
-- **状态**：**已定案（2026-11-18 老板拍 A 方案，v75 落地）**。App 内不再做转码，改为格式说明面板 + PC 侧预处理。
-- **结论**：本机**无解**（硬件解码器无 High10、LGPL 包无 libx264），不是 App bug，是素材规格不匹配。
+- **状态**：**CLOSED（2026-12-01 老板确认）**。上游音视频流水线（`av_workspace` 剪映链路）在裁剪产出时已默认转 8bit，摸鱼台侧无需再做任何转码或预处理。
+- **结论**：本机**无解**（硬件解码器无 High10、LGPL 包无 libx264），不是 App bug，是素材规格不匹配；该不匹配已由上游流水线消除。
 - **设备**：HUAWEI SCM-AL09（M6，Android 10，Kirin 980）
 
 ### 现象
@@ -309,7 +309,11 @@ SAF 原文件 → 缓存临时文件 → ffmpeg 软件解码 10bit
 | App 内转码 | ❌ 已移除 UI 入口（JS 侧 `startTranscode`/`showTranscodeDiag`/`ensureWriteAccess` 删除） |
 | Java 插件 | 保留 `MediaTranscodePlugin`（能力在、无入口），便于将来换 GPL 版 ffmpeg-kit 时复活 |
 | 用户侧替代 | 视频工作台顶栏 📄 **格式说明面板**：说明失败原因 / 目标规格（8bit H.264 Baseline / Main / High，yuv420p）/ ffmpeg 与 HandBrake 命令 |
-| 素材流水线 | 素材在 **PC 侧先转 8bit** 再拷进手机（工作流固化脚本尚待安排） |
+| 素材流水线 | ✅ **已由上游解决（2026-12-01）**：音视频流水线裁剪产出默认 `-pix_fmt yuv420p`（H.264 8bit），进入摸鱼台前已是 8bit，无需额外批转脚本 |
+
+**关闭依据**：`av_workspace/skills/editing/jianying-editor-skill/scripts/utils/media_normalizer.py`
+默认以 `libx264 + -pix_fmt yuv420p` 归一化视频；老板 2026-12-01 确认「音视频已经默认把裁剪的视频转换 8bit 了」。
+因此不再需要 PC 侧批转工作流（原计划的 MYT-0002 取消）。
 
 v72~v74 期间的尝试（门禁修复 / clipsUri / 原生崩溃抢修）已全部并入代码历史，
 对应提交见 `docs/RELEASE.md` v72~v74 行；转码线程 Died 的根本原因是 Kirin 980 上 4K 软/硬编组合直接 OOM 被杀。

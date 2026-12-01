@@ -182,7 +182,7 @@ DOCK.md                    停靠组 UI 架构与真机事故红线
 
 | 项 | 说明 | 详见 |
 |---|---|---|
-| **10bit H.264 视频打不开** | M6 硬件解码器不支持 High10；ffmpeg-kit LGPL 包无 libx264，软件编码这条路不存在。**v75 已定案（A 方案）：App 内不做转码，只给格式说明面板 + ffmpeg/HandBrake 命令，素材在 PC 侧转 8bit** | `KNOWN-ISSUES.md` ISS-003 |
+| ~~10bit H.264 视频打不开~~ | **已关闭（2026-12-01）**：上游音视频流水线裁剪产出默认已是 H.264 8bit（`yuv420p`），进入摸鱼台的素材不带 10bit，App 内与 PC 侧均无需额外处理 | `KNOWN-ISSUES.md` ISS-003 |
 | **WebGL2 下缺部分编辑能力** | 颜色匹配 / 直方图 / 按值筛选（全依赖 compute）—— 取舍见 PLAN 文档 §5 | `PLAN-WEBGL2-BRIDGE.md` |
 | **画笔刷选（footprint select）** | WebGL2 下未实现 | 同上 |
 | 首次进工程缩略图偏慢 | 4K 片段解码慢（体验项） | `KNOWN-ISSUES.md` ISS-002 |

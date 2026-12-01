@@ -238,12 +238,12 @@ v29b 修复：所有 appendFile 带 `recursive:true`；迁移首块 flush 先 wr
 - **代价**：没有「无限延伸」和屏幕空间抗锯齿，格子随相机远近自然变密/变疏。
 - **验证**：探针拦截 `app.drawLine` 计一帧提交量（实测 138 条），并断言红/绿/蓝三种轴色都出现。
 
-### B-2026-11-15-3 ｜ 10bit 视频打不开 —— **已处置：App 内不转码（v75），素材 PC 侧预处理**
+### B-2026-11-15-3 ｜ 10bit 视频打不开 —— **已关闭（2026-12-01）：上游流水线默认输出 8bit**
 
 - **现状**：素材是 H.264 High 10 / yuv420p10le，Android 硬件 AVC 解码器只保证 8bit → MediaCodec 拒绝，`<video>` 报 `MEDIA_ERR_SRC_NOT_SUPPORTED(4)`。v68 已加探测与转码入口，但转码在 M6 上没成功，且此前只有一句 toast，看不到底层原因。
 - **v71 加的诊断（已随 v75 下线）**：`MediaTranscode.diagnostics()` —— ffmpeg-kit 版本、`-encoders`/`-decoders` 过滤后的清单、`hasLibx264`/`hasMediaCodecH264` 布尔、上一条执行的完整命令、上一条失败输出尾部。长按视频工作台顶栏 🔧 弹出，同时写 `DebugLog`。
 - **已确认的硬事实**：AAR 内 `libavcodec.so` 里有 `h264_mediacodec` 与 `hevc_mediacodec`，**没有 libx264**（ffmpeg-kit-video 是 LGPL 变体，软件 H.264 编码器属 GPL，未编入）。所以**软件编码这条路不存在**，转码只能靠设备硬件编码器。
-- **结论（2026-11-18 老板拍 A 方案，v75 落地）**：该机型转码这条路不可行——硬件解码器无 High10、ffmpeg-kit LGPL 包无 libx264，v74 实测原生转码线程 7 秒被 OOM 杀掉。,- **处置**：App 内转码入口移除，改 📄 格式说明面板（原因 / 目标规格 / ffmpeg+HandBrake 命令）；Java 插件保留无入口。素材在 PC 侧先转 8bit。详见 `KNOWN-ISSUES.md` ISS-003「最终处置」。,- **剩余待办**：PC 侧转码工作流未固化成脚本（内外网批量转 + 输出到 `clips/8bit/`）。
+- **结论（2026-11-18 老板拍 A 方案，v75 落地）**：该机型转码这条路不可行——硬件解码器无 High10、ffmpeg-kit LGPL 包无 libx264，v74 实测原生转码线程 7 秒被 OOM 杀掉。,- **处置**：App 内转码入口移除，改 📄 格式说明面板（原因 / 目标规格 / ffmpeg+HandBrake 命令）；Java 插件保留无入口。素材在 PC 侧先转 8bit。详见 `KNOWN-ISSUES.md` ISS-003「最终处置」。,- **关闭（2026-12-01 老板确认）**：上游音视频流水线裁剪产出默认已是 H.264 8bit（`yuv420p`），进入摸鱼台前不存在 10bit 素材，App 侧与 PC 侧都不需要额外处理。**不再计划任何批转脚本。**
 
 ### B-2026-11-15-4 ｜ 加载了错误的 mp4（未识别 clips/ 子目录）—— **已修复待验（v71）**
 

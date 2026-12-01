@@ -178,6 +178,7 @@ Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
 | **v74 / v74b** | **转码原生崩溃抢修**：真机日志显示转码线程 7 秒静默死亡（`tx write folder differs` 后无 TX ok / TX ERR，紧接冷启动诊断）—— 原生崩溃/OOM 杀，`catch(Exception)` 看不见。① 尝试顺序改为 **1080p 优先**（v73 是 4K 先跑，进程在 1080p 重试前就死了）；② `nlog()` 把原生阶段日志写进同一份 `cache/moyutai/debug.log`（DebugLogPlugin 导出那份），崩溃也留痕；③ `catch(Exception)` → `catch(Throwable)`；④ 换写目录时清 `clipsUri/clipsName/usedClips`，否则 folderUri 与 clipsUri 指向不同目录。v74b 修 CI 编译错误：Java 没有 `String(Uri)` 构造函数，改 `tree.toString()`。 |
 | **v75** | **放弃 App 内转码，改格式说明（老板 2026-11-18 决策：A 方案）**：设备硬解无 High10、ffmpeg-kit LGPL 无 libx264，软件编码这条路不存在。① 顶栏 🔧 → 📄 **格式说明面板**（为什么失败 / 需要什么规格 / ffmpeg+HandBrake 命令）；② 删 JS 侧 `startTranscode` / `showTranscodeDiag` / `ensureWriteAccess`（净减 176 行）；③ Java `MediaTranscodePlugin` 原样保留（能力在、无入口）；④ `clipsUri` 失效清理移入 `refreshFolder()`（原本在被删函数里，漏了会导致换目录后仍去旧 clips/ 找文件）。探针 19/19 过，APK 49.3MB → 7z 24.3MB，已发飞书。 |
 | **v75-docs / eng** | **仓库收口（2026-12-01）**：supersplat-main 引擎仓库正式提交 WebGL2 桥（12 修改 + 新增 `webgl-splat-renderer.ts`，commit `aa8cf00`，+1016/-45），终结「已构建发布但未提交」状态；`.gitignore` 加 `temp-build*.txt`。本次为纯文档/仓库治理，**未改任何 APK 代码，不出包**。 |
+| **2026-12-01 关闭** | **ISS-003 / B-2026-11-15-3 关闭，10bit 不再处理**：老板确认「音视频已经默认把裁剪的视频转换 8bit 了」。上游 `av_workspace` 剪映链路的 `media_normalizer.py` 默认 `libx264 + -pix_fmt yuv420p`，进摸鱼台前的素材已是 8bit。因此 App 内转码（已在 v75 下线）与 PC 侧批转工作流**都不需要**，原计划 MYT-0002 取消。仅文档变更，不出包。 |
 > v48d/v48e 的完整设计与踩坑记录见 `docs/VIEWPORT-NAV.md`。
 > v49/v49b 的设计、决策与验证口径见 `docs/IMAGE-MODE.md`。
 > v63 的分卷导出规则与兜底链路见 `docs/SHARE-SPLIT.md`。
