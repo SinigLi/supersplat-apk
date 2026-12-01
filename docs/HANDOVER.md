@@ -210,6 +210,7 @@ App 内 🐞 按钮（`DebugLogPlugin`）导出日志 → 老板飞书发回。
 | 改工程保存 | `docs/PROJECTS.md` |
 | 改角色卡 / 打标 | `docs/CARDGROUPS-UI.md` / `docs/CHAR-TAG.md` |
 | 改图片模式 | `docs/IMAGE-MODE.md` |
+| 改音频工程 | `docs/AUDIO-MODE.md`（现状 + 四处 P0 + 对齐计划） |
 | 改导出分卷 | `docs/SHARE-SPLIT.md` |
 | 改停靠 UI | `DOCK.md` |
 | 跑测试 / 写探针 | `tests/README.md` |

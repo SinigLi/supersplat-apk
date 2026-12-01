@@ -151,6 +151,7 @@ DOCK.md                    停靠组 UI 架构与真机事故红线
 | **docs/PLAN-WEBGL2-BRIDGE.md** | WebGL2 桥可行性调研 + Spike1/2 实测结果 | 改 3D 渲染前必读 |
 | **docs/CARDGROUPS-UI.md** | 角色卡库：数据模型 / 图片存储分工 / 导入导出契约 | 改卡组 |
 | **docs/IMAGE-MODE.md** | 图片模式：双层画布 / 蒙版分层 / 导出 | 改图片 |
+| **docs/AUDIO-MODE.md** | 音频工程现状、四处 P0 缺陷、与视频对齐计划 | 改音频 / 排音频需求 |
 | **docs/CHAR-TAG.md** | 角色打标：遮罩链路 / 导出格式 | 改打标 |
 | **docs/SHARE-SPLIT.md** | 导出分卷规则 / 卷名约定 / canSplit 判据 | 改导出 |
 | **docs/VIEWPORT-NAV.md** | 视口导航模式（游戏/模型） | 改相机操作 |
