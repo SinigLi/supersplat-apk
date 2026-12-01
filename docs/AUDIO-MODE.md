@@ -129,6 +129,24 @@ else { node.chars.push(entries[0]); }   // ← 兜底只 push 第一个，其余
 `audio_diarize.py` 还会写「说话人」列（spk1/spk2… 聚类编号）。
 建议：读该 CSV 自动生成 **分割点**（起点秒 → split），说话人列**仅作参考显示，不自动绑角色**.
 
+### 5.1.1 下游 CSV 工具实测（2026-12-01）
+
+`shared_tools/aigc_replace_skill/tools/` 实测结论，**决定音频导入是否安全**：
+
+| 函数 | 行为 | 结论 |
+|---|---|---|
+| `audio_check.read_manifest` | 首行表头，其余整行读入，不裁列 | 追加列不丢 |
+| `audio_check.write_manifest` | `writerow(header)` + `writerows(rows)` | 整行原样写回 |
+| `audio_man._renumber_rows` | 只改 `r[0]` 段号 + `stream_columns` 命中的三列 | 说话人/台词等追加列**保留** |
+| `audio_check.stream_columns` | 按**列名**返回列号，缺失为 `-1` | 列顺序可变 |
+
+真实 CSV 共 **11 列**（`audio_man` 默认表头只定义 9 列，说话人与台词由
+`audio_diarize` + 字幕流程追加），实测样本：
+`K:/AIGC工作目录/人物替换/魔女-第八集片段_无字幕/切分清单.csv`。
+
+**因此**：摸鱼台以 CSV 为导入真源是安全的；但若要回写，必须按列名定位、
+只改自己的列、保留 `utf-8-sig` 与列顺序。
+
 ### 5.2 打标界面：不能复用图片打标
 
 `img.openTagMode` 是画布画遮罩的界面，强制要求 `frameCanvas`（底图）且 `resolveTagMasks` 开头就 `throw` 要求渲染模块。
