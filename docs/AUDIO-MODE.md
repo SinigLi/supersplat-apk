@@ -158,6 +158,39 @@ else { node.chars.push(entries[0]); }   // ← 兜底只 push 第一个，其余
 
 **结论：打标功能上线前必须先落地 L1~L3，否则打标结果是不可信的。**
 
+### 4.5.1 重映射脚本：`audio_marks_remap.py`（2026-12-01 已实现）
+
+L2/L3 的落地不是 App 内按钮，而是 **PC 侧脚本**（老板 2026-12-01 18:55 定的口径）：
+
+```bash
+cd ${MYT_CLAW_HOME}/shared_tools/aigc_replace_skill/tools
+python audio_marks_remap.py <音频目录> --marks marks-audio-xxx.json
+```
+
+流程：摸鱼台打标导出 JSON → PC 侧 `audio_man split/merge/delete` → 跑本脚本 →
+拿到重映射后的 JSON → 重新加载回摸鱼台继续。音频本来就切得好时全部 CLEAN、零改动放行，
+一条路跑完批量处理。
+
+**为什么视频侧没有这个**：`scene_marks.py` 把 marks JSON 当一次性输入消费掉
+（改 CSV → 重建 → 归档快照），拆合点进去就结束了，下轮标记靠人重打。
+音频要接着做批量替换，JSON 必须跟着活下来，所以必须新写。
+
+**两个必须记住的坑（都踩过）**：
+
+| 坑 | 现象 | 正确做法 |
+|---|---|---|
+| 用区间兜底匹配 | 真实数据段间有 **10 处静音空档**（最长 17.28s），空档里的陈旧起点秒会被吸进相邻段，制造**看着对的错误结果** | 只认「精确命中段起点」（容差 0.02s），命不中一律 unmatched 交人工 |
+| target 写成 `seg001` | 摸鱼台按文件名去扩展名匹配 target；真实文件名是 `seg001_vocals.wav`，`parseSeq` 取末尾数字返回 null → 段标签退化成 `auto-N`，切开后照样整体平移 | target 取「人声片段」列去目录去扩展名 → `seg001_vocals` |
+
+**另一条实证**：真实音频文件名末尾是 `vocals` 而不是数字，所以音频段的
+`segLabel()` 一直是 `auto-N`（按顺序排），**这本身就意味着段号一改就整体错位**——
+不是段号解析出数字才会错，是从来就没有稳定标识。这是 `start_seconds` 必须作主锚点的直接原因。
+
+**不写回 CSV**：只输出 JSON + 报告，守住 G-1（`audio_man` 维护三套链接列，碰了只制造 diff）。
+
+**自测**：`E:\Python311\python.exe test_audio_marks_remap.py` → 26/26 PASS
+（原样放行 / 切开 / 合并 / 起点秒越界 / 空档 / 无锚点反查 / 无锚点无旧清单）
+
 ## 5. 结构对齐建议（待老板定，定了再写 MYT-0002 需求）
 
 ### 5.1 导入对应物：`切分清单.csv`
