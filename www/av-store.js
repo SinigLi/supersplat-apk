@@ -17,6 +17,8 @@
 (function () {
     'use strict';
 
+    var AS = window.__avAudioStore;   // F-02：音频专属存储规则
+
     var REG_KEY = 'av-registry';
     var MAX_MARKS = 2000;          // 防御性上限（正常量级几十个）
 
@@ -289,8 +291,8 @@
         if (mode === 'video' && fps > 0) {
             return secAtFrame(frameAt(t, fps), fps);
         }
-        var st = stepAudio || 0.05;
-        return Math.round(t / st) * st;
+        /* F-02：音频量化规则在 av-audio-store.js，默认步进也由它定义 */
+        return AS.quantize(t, stepAudio);
     }
 
     /* 同段 merge 开关互斥（F1）：设置新 merge_prev 前清掉同段旧开关 */
@@ -341,8 +343,9 @@
             }
             if (m.type === 'split') {
                 if (meta.mode === 'audio') {
-                    /* v46：音频无帧概念，只写秒（at_seconds），不产出无意义的 at_frame */
-                    node.points.push({ type: 'split', at_seconds: Number(m.at.toFixed(2)) });
+                    /* v46/F-02：音频无帧概念，只写秒（at_seconds），不产出无意义的 at_frame。
+                     * 具体规则移入 av-audio-store.js，这里只做分发。 */
+                    node.points.push(AS.splitPoint(m.at));
                 } else {
                     node.points.push({ type: 'split', at_frame: frameAt(m.at, fps), at_seconds: Number(m.at.toFixed(2)) });
                 }
@@ -362,7 +365,7 @@
             if (!node.merge_prev) delete node.merge_prev;
             if (!node.note) delete node.note;
             var keyOf = meta.mode === 'audio'
-                ? function (pt) { return pt.at_seconds != null ? pt.at_seconds : 0; }
+                ? AS.pointKey
                 : function (pt) { return pt.at_frame != null ? pt.at_frame : 0; };
             node.points.sort(function (a, b) { return keyOf(a) - keyOf(b); });
             // 同刻互斥兜底：split 优先（音频按秒、视频按帧各自比对）
@@ -390,6 +393,13 @@
         order.forEach(function (node) {
             if (!node._charRefs || !node._charRefs.length) { delete node._charRefs; return; }
             var refs = node._charRefs; delete node._charRefs;
+            /* F-02/F-04：音频没有帧概念，挂载规则由 av-audio-store.js 定。
+             * 旧实现让音频也走下面的帧逻辑，导出里会带 at_frame —— 音频工程里
+             * 这个字段没有意义，还会让下游误判成视频产物。 */
+            if (meta.mode === 'audio') {
+                AS.mountChars(node, refs);
+                return;
+            }
             var mergePrev = !!node.merge_prev;
             refs.forEach(function (ref) {
                 var fr = frameAt(ref.at, fps);
