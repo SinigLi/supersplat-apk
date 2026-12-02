@@ -79,7 +79,8 @@
          * 探测到就立刻停手：不再反复加载、不再给 94 个文件排缩略图。 */
         codec: {},                // name -> { decodable, profileName, bitDepth, w, h }
         codecBlocked: false,      // 当前片段不可解
-        transcodeBusy: false
+        transcodeBusy: false,
+        rebuildUnknown: false     // F-19：当前指纹不可用 → 判定不了（侧栏弱提示）
     };
 
     function effFps() { return S.fps || 25; }
@@ -93,7 +94,7 @@
     var page, topEl, bodyEl, sideEl, listEl, mainEl, videoEl,
         ovlEl, btnSplit, btnMerge, btnMulti, btnChar, stepVal, fpsBox,
         tlWrap, posEl, tlRange, ticksEl, btnPlay, btnPrev, btnNext,
-        railEl, audioCv, emptyHint, emptyTitle,
+        railEl, audioCv, emptyHint, emptyTitle, rebuildHintEl,
         fpsEditing = false;
 
     /* F-03：转发到 av-common.js（toastTimer 一并移交） */
@@ -554,6 +555,17 @@ function build() {
         loadBtn.addEventListener('click', pickFolder);
         sideHead.appendChild(loadBtn);
         sideEl.appendChild(sideHead);   // v45o：收起按钮已删（老板 21:31）
+        /* F-19：判定不了时的弱提示（QA 二轮意见：不能留只写不读的悬空状态）。
+         * 默认隐藏；checkRebuild 拿到 unknown 时显示，拿到可信结论后隐藏。 */
+        rebuildHintEl = el('div', 'av-side-hint', '');
+        rebuildHintEl.style.display = 'none';
+        rebuildHintEl.style.padding = '6px 10px';
+        rebuildHintEl.style.fontSize = '11px';
+        rebuildHintEl.style.lineHeight = '1.45';
+        rebuildHintEl.style.color = '#ffd37a';
+        rebuildHintEl.style.background = 'rgba(120, 88, 24, 0.18)';
+        rebuildHintEl.style.borderBottom = '1px solid rgba(180, 130, 40, 0.35)';
+        sideEl.appendChild(rebuildHintEl);
         listEl = el('div', 'av-list');
         sideEl.appendChild(listEl);
         bodyEl.appendChild(sideEl);
@@ -1266,6 +1278,20 @@ function hasMerge(seg) {
         });
     }
 
+    /* F-19：unknown 是一等公民——既不能当 same 静默，也不能当 first 写指纹。
+     * 侧栏给一行弱提示说清「判断不了、原因、等什么」，不弹窗不阻断。 */
+    function setRebuildUnknown(v, why) {
+        S.rebuildUnknown = !!v;
+        if (!rebuildHintEl) return;
+        if (v) {
+            rebuildHintEl.textContent = '⚠ 外部重建检测暂不可用：' + (why || '缺少段起点秒');
+            rebuildHintEl.style.display = 'block';
+        } else {
+            rebuildHintEl.textContent = '';
+            rebuildHintEl.style.display = 'none';
+        }
+    }
+
     function renderSideHead() {
         var t = topEl.querySelector('.av-top-title');
         t.textContent = S.project + (S.meta.folderName ? ' · ' + S.meta.folderName : '') +
@@ -1317,17 +1343,19 @@ function hasMerge(seg) {
          * 否则「段数不变、起点整体平移」会永远被当成正常，F-19 等于没做。 */
         if (r && r.kind === 'unknown') {
             dlog('REBUILD-UNKNOWN ' + r.msg + ' cur=' + String(r.cur).slice(0, 60));
-            S.rebuildUnknown = true;
             if (r.restamp) {
                 /* 旧指纹是脏的，但这次有可用数据 → 允许重新记录 */
                 L.stampSegSig(S.meta, S.files, startSecOf());
                 saveAll(false);
                 dlog('旧指纹不可用，已重新记录');
-                S.rebuildUnknown = false;
+                setRebuildUnknown(false);
                 return;
             }
-            return;   /* 不写指纹、不弹窗，等 F-18 把数据补齐 */
+            /* 不写指纹、不弹窗，等 F-18 把数据补齐；但要让人看得见 */
+            setRebuildUnknown(true, r.msg || '缺少段起点秒');
+            return;
         }
+        setRebuildUnknown(false);
         if (!r || r.ok) {
             /* 首次加载 → 把指纹记下来，以后才能比 */
             if (r && r.kind === 'first') {
@@ -1339,6 +1367,7 @@ function hasMerge(seg) {
         }
         /* 不一致：明确告知 + 给出脚本名，绝不静默 */
         dlog('REBUILD-DETECTED ' + r.msg);
+        setRebuildUnknown(false);
         var big = el('div', 'av-rebuild-warn');
         big.textContent = '⚠ ' + r.msg;
         page.appendChild(big);
@@ -2748,6 +2777,7 @@ function hasMerge(seg) {
             S.project = projectName;
             S.meta = L.loadMeta(projectName) || L.emptyMeta(projectName, 'video');
             S.marks = L.loadMarks(projectName);
+            setRebuildUnknown(false);   // F-19：每次打开工程先清零，避免上个工程的提示残留
             S.files = [];
             S.cur = -1;
             S.fps = S.meta.fps || null;
@@ -2834,6 +2864,14 @@ function hasMerge(seg) {
         },
         marks: function () { return S.marks; },
         files: function () { return S.files; },
+        /* F-19：QA 要求「别留只写不读的悬空状态」，这里把它读出来供探针验证 */
+        rebuildHint: function () {
+            return {
+                unknown: !!S.rebuildUnknown,
+                visible: !!(rebuildHintEl && rebuildHintEl.style.display !== 'none'),
+                text: rebuildHintEl ? rebuildHintEl.textContent : ''
+            };
+        },
         _S: S,
         _setVideoTime: function (t) { setTime(t); renderPos(); renderBtnStates(); },
         _markSplit: markSplit,
@@ -2842,6 +2880,9 @@ function hasMerge(seg) {
         _stepTime: stepTime,
         _togglePlay: togglePlay,
         _exportJson: function () { return L.buildExport(S.meta, S.marks, S.files); },
-        _setFps: function (f) { S.meta.fps = f; S.meta.fpsSource = 'manual'; S.fps = f; renderStepBox(); renderPos(); }
+        _setFps: function (f) { S.meta.fps = f; S.meta.fpsSource = 'manual'; S.fps = f; renderStepBox(); renderPos(); },
+        /* F-19：探针入口（验证侧栏弱提示真的会被消费） */
+        _setRebuildUnknown: setRebuildUnknown,
+        _checkRebuild: checkRebuild
     };
 })();
