@@ -19,23 +19,15 @@
 
 
     var L = window.__avLogic;
+    var CM = window.__avCommon;   // F-03：公共小工具（av-common.js）
     var CC = window.__charcards;
     if (!L) { console.error('[av] __avLogic 未加载'); return; }
 
     /* ---------- v45e 排障埋点（老板 07:21 反馈：点视频工程只横屏不出界面；
      * 桌面探针全绿但真机静默失败 → 错误不能再用 console 吞掉，全部进 DebugLog） ---------- */
 
-    function dlog(msg) {
-        try {
-            var cap = window.Capacitor;
-            var p = cap && cap.Plugins && cap.Plugins.DebugLog;
-            if (p && p.append) {
-                // v45f 修复：v45e 传了裸字符串，原生 call.getString("text") 拿到空 → 日志全是空行
-                var r = p.append({ text: '[av] ' + msg });
-                if (r && r.catch) r.catch(function () { });
-            }
-        } catch (e) { }
-    }
+    /* F-03：实现已移到 av-common.js，这里只做转发，保持本文所有调用点不变 */
+    function dlog(msg) { return CM.dlog(msg); }
 
     /* v47：把原生定位统计打到日志里（判断真机是否还在走 skip 慢路径）
      * MediaServerPlugin.stats() 返回 ranges/lseek/skipFallback/seekMsAvg/seekMsMax。
@@ -64,14 +56,9 @@
         dlog('REJ ' + (r && (r.message || r) || ''));
     });
 
-    function ms() {
-        var cap = window.Capacitor;
-        return (cap && cap.Plugins && cap.Plugins.MediaServer) || null;
-    }
-    function savePlug() {
-        var cap = window.Capacitor;
-        return (cap && cap.Plugins && cap.Plugins.SaveImage) || null;
-    }
+    /* F-03：转发到 av-common.js */
+    function ms() { return CM.ms(); }
+    function savePlug() { return CM.savePlug(); }
 
     var S = {
         project: null,
@@ -97,34 +84,20 @@
 
     function effFps() { return S.fps || 25; }
 
-    function el(tag, cls, text) {
-        var e = document.createElement(tag);
-        if (cls) e.className = cls;
-        if (text != null) e.textContent = text;
-        return e;
-    }
-    function fmt2(n) { return (Math.round(n * 100) / 100).toFixed(2); }
-    function fmtSize(b) {
-        if (b >= 1048576) return (b / 1048576).toFixed(1) + 'MB';
-        if (b >= 1024) return (b / 1024).toFixed(0) + 'KB';
-        return b + 'B';
-    }
+    /* F-03：转发到 av-common.js */
+    function el(tag, cls, text) { return CM.el(tag, cls, text); }
+    /* F-03：转发到 av-common.js */
+    function fmt2(n) { return CM.fmt2(n); }
+    function fmtSize(b) { return CM.fmtSize(b); }
 
     var page, topEl, bodyEl, sideEl, listEl, mainEl, videoEl,
         ovlEl, btnSplit, btnMerge, btnMulti, btnChar, stepVal, fpsBox,
         tlWrap, posEl, tlRange, ticksEl, btnPlay, btnPrev, btnNext,
-        railEl, audioCv, emptyHint, emptyTitle, toastTimer = null,
-    fpsEditing = false;
+        railEl, audioCv, emptyHint, emptyTitle,
+        fpsEditing = false;
 
-    function toast(msg) {
-        dlog('TOAST ' + msg);   // v45f：所有弹窗提示都落日志（toast 2.4s 自动消失，错过就查日志）
-        var t = document.querySelector('.pj-toast');
-        if (!t) { t = el('div', 'pj-toast'); document.body.appendChild(t); }
-        t.textContent = msg;
-        t.classList.add('show');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2400);
- }
+    /* F-03：转发到 av-common.js（toastTimer 一并移交） */
+    function toast(msg) { return CM.toast(msg); }
 
     /* ---------- 横屏（v45b） + 安全区（v45c #4） ---------- */
 
