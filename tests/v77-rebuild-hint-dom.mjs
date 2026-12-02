@@ -1,4 +1,4 @@
-/* v76 DOM 冒烟：F-19 侧栏弱提示真的被消费（QA 二轮意见收口）
+/* v77 DOM 冒烟：F-19 侧栏弱提示真的被消费（QA 二轮意见收口）
  *
  * QA 的观察是对的：S.rebuildUnknown 原先是只写不读的悬空状态。
  * 这个探针要证明三件事，全部在真实 DOM 上取，不靠注入变量：
@@ -18,7 +18,7 @@ const srv = spawn(process.execPath, [SRV, ROOT, String(PORT)], { stdio: 'ignore'
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const e = spawn(EDGE, [
     '--remote-debugging-port=' + CDP, '--headless=new', '--no-first-run', '--no-default-browser-check',
-    '--user-data-dir=' + process.env.TEMP + '/edge_v76_hint',
+    '--user-data-dir=' + process.env.TEMP + '/edge_v77_hint',
     '--window-size=900,420',
     'http://127.0.0.1:' + PORT + '/index.html',
 ], { stdio: 'ignore' });
@@ -63,7 +63,7 @@ try {
     const setup = await q(`(async function(){
         try {
             var L = window.__avLogic, AV = window.__av;
-            var proj = 'v76audio';
+            var proj = 'v77audio';
             L.saveMeta({ name: proj, mode: 'audio', fps: null, folderName: 'vocals' });
             L.saveMarks(proj, { version: 1, marks: [] });
             await AV.open(proj);
@@ -157,6 +157,6 @@ try {
 } finally {
     try { ws && ws.close(); } catch { }
     try { srv.kill(); e.kill(); } catch { }
-    console.log('v76-rebuild-hint-dom: ' + pass + '/' + (pass + fail) + (fail ? ' === FAIL ===' : ' === ALL PASS ==='));
+    console.log('v77-rebuild-hint-dom: ' + pass + '/' + (pass + fail) + (fail ? ' === FAIL ===' : ' === ALL PASS ==='));
     process.exit(fail ? 1 : 0);
 }
