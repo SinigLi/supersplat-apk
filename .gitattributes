@@ -1,0 +1,31 @@
+# 仓库内所有文本文件统一 LF 存储。
+#
+# 背景（2026-12-02）：用一个 Python 脚本改 www/av-ui.js 时，脚本以文本模式写入，
+# Windows 下把全文件换行从 CRLF 改成了 LF（或反过来），导致一次 78 行的真实改动
+# 变成 5753 行的全文件重写，diff 完全没法审。
+# 约定 LF 存储后，工作区里是 CRLF 也不会污染提交差异。
+* text=auto eol=lf
+
+# 二进制资源，别让 git 碰
+*.apk binary
+*.jar binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.zip binary
+*.7z binary
+*.mp4 binary
+*.mov binary
+*.wav binary
+*.mp3 binary
+*.spz binary
+*.ply binary
+*.glb binary
+*.ttf binary
+*.woff binary
+*.woff2 binary
+
+# 生成物 / 依赖不参与换行处理与 diff
+*.min.js -text
+*.min.mjs -text

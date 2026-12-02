@@ -440,6 +440,88 @@
         return { ok: true, name: n };
     }
 
+    /* ---------- F-19：外部重建检测（阶段 0.5） ----------
+     *
+     * 问题：PC 侧用 audio_man split/merge 重切后，`切分清单.csv` 变了，
+     * 但 App 里已有的标记还挂在旧段号上。不做检测的话，用户重开工程
+     * 看到的是一批「看似正常实则错位」的标记，比报错危险得多。
+     *
+     * 做法：段指纹 = 每段「起点秒」拼成的字符串（不含段号，因为重切后段号会变）。
+     * 载入时比对指纹：一致 → 静默；不一致 → 提示并给出 PC 侧脚本名。
+     *
+     * 原则（需求 F-19）：**只提示，不自动改数据、不静默通过**。
+     * 理由：错位判断需要人拿主意，自动改会把用户打好的标弄丢。
+     * 容差 0.02s 与 PC 侧 remap 脚本保持一致，否则两边会互相不认。
+     */
+
+    var SEG_TOL = 0.02;
+
+    /**
+     * 当前文件的段指纹（只看起点秒，3 位小数）。
+     * @param {Array} files buildFileList 的结果
+     * @param {function} startOf (file, idx) => 秒；音频/视频各自实现
+     */
+    function segSignature(files, startOf) {
+        return (files || []).map(function (f, i) {
+            var v = startOf(f, i);
+            return v == null ? '?' : Number(v).toFixed(3);
+        }).join(',');
+    }
+
+    /** 两条指纹是否等价（数量相同 + 每段起点秒在容差内） */
+    function sigEqual(a, b, tol) {
+        if (!a || !b) return false;
+        tol = tol == null ? SEG_TOL : tol;
+        var A = String(a).split(','), B = String(b).split(',');
+        if (A.length !== B.length || !A.length) return false;
+        for (var i = 0; i < A.length; i++) {
+            if (A[i] === '?' || B[i] === '?') continue;
+            if (Math.abs(parseFloat(A[i]) - parseFloat(B[i])) > tol) return false;
+        }
+        return true;
+    }
+
+    /**
+     * 比对工程记录的指纹与当前清单指纹，返回处置建议。
+     * @returns {{ok:boolean, kind:string, msg:string, detail?:object}}
+     *   ok=true  指纹一致（或工程从未记录指纹，属首次加载，不报）
+     *   kind: 'same' | 'first' | 'rebuilt' | 'count'
+     */
+    function checkExternalRebuild(meta, files, startOf) {
+        var cur = segSignature(files, startOf);
+        if (!meta || !meta.segSig) {
+            return { ok: true, kind: 'first', cur: cur,
+                     msg: '首次加载，已记录段指纹' };
+        }
+        var A = String(meta.segSig).split(','), B = String(cur).split(',');
+        if (sigEqual(meta.segSig, cur)) {
+            return { ok: true, kind: 'same', cur: cur, msg: '' };
+        }
+        if (A.length !== B.length) {
+            return { ok: false, kind: 'count', cur: cur,
+                     was: A.length, now: B.length,
+                     msg: '清单段数已变（' + A.length + ' → ' + B.length + '），'
+                        + '工程内标记可能错位' };
+        }
+        var moved = 0;
+        for (var i = 0; i < A.length; i++) {
+            if (A[i] === '?' || B[i] === '?') continue;
+            if (Math.abs(parseFloat(A[i]) - parseFloat(B[i])) > SEG_TOL) moved++;
+        }
+        return { ok: false, kind: 'rebuilt', cur: cur, was: A.length, now: B.length,
+                 moved: moved,
+                 msg: '清单已被外部重建（' + moved + '/' + A.length + ' 段起点变化），'
+                    + '标记可能错位' };
+    }
+
+    /** 把当前指纹写回 meta（首次加载或用户确认对齐后调用） */
+    function stampSegSig(meta, files, startOf) {
+        if (!meta) return meta;
+        meta.segSig = segSignature(files, startOf);
+        meta.segSigAt = new Date().toISOString();
+        return meta;
+    }
+
     window.__avLogic = {
         REG_KEY: REG_KEY,
         emptyRegistry: emptyRegistry,
@@ -472,6 +554,11 @@
         quantize: quantize,
         normalizeMerge: normalizeMerge,
         buildExport: buildExport,
-        validateProjectName: validateProjectName
+        validateProjectName: validateProjectName,
+        SEG_TOL: SEG_TOL,
+        segSignature: segSignature,
+        sigEqual: sigEqual,
+        checkExternalRebuild: checkExternalRebuild,
+        stampSegSig: stampSegSig
     };
 })();
