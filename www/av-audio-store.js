@@ -324,7 +324,19 @@
             if (!label && iSeg >= 0) {
                 var segNo = String(row[iSeg] || '').trim().replace(/^0+/, '');
                 var hit = null;
-                (files || []).forEach(function (f2) { if (String(f2.seq) === segNo) hit = f2; });
+                (files || []).forEach(function (f2) {
+                    /* QA 2026-12-02 P1：真实命名 seg001_vocals.wav 的 seq 是 null
+                     * （parseSeq 只认末尾数字，末尾是 vocals），于是
+                     * String(f.seq) === segNo 恒不成立 —— 兜底形同虚设，
+                     * 且整体还返回 ok:true，上层以为成功。这里改成
+                     * seq 取不到时从文件名里捞第一段数字。 */
+                    var fSeq = f2.seq;
+                    if (fSeq == null) {
+                        var mNum = String(f2.name || '').match(/(\d+)/);
+                        if (mNum) fSeq = parseInt(mNum[1], 10);
+                    }
+                    if (fSeq != null && String(fSeq) === segNo) hit = f2;
+                });
                 if (hit) label = hit.label;
             }
             if (!label) { unmatched.push(vocal || ('#' + r)); continue; }
@@ -338,6 +350,16 @@
                 duration: dur == null ? null : secOf3(dur),
                 speaker: iSpk >= 0 ? String(row[iSpk] || '').trim() : '',
                 text: iText >= 0 ? String(row[iText] || '') : ''
+            };
+        }
+        /* QA 2026-12-02 P1：有数据行却一条都没匹配上，不能算成功。
+         * 「解析成功、零锚点、不报错」是最难查的一类故障 —— 上层看到 ok:true
+         * 就不会提示用户，结果 F-19 又退化回 unknown 而没人知道为什么。 */
+        if (rows > 0 && Object.keys(anchors).length === 0) {
+            return {
+                ok: false,
+                reason: '清单有 ' + rows + ' 行，但没有一段能对上当前目录的文件（检查清单是否属于本工程）',
+                rows: rows, bad: bad, unmatched: unmatched, anchors: anchors
             };
         }
         return { ok: true, rows: rows, bad: bad, unmatched: unmatched, anchors: anchors };

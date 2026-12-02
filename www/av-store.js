@@ -358,9 +358,19 @@
                 }
             } else if (m.type === 'multiframe_ref') {
                 if (meta.mode === 'audio') {
-                    (m.secs || []).forEach(function (s) {
-                        node.points.push({ type: 'multiframe', at_seconds: Number(s.toFixed(2)) });
-                    });
+                    /* F-07（QA 2026-12-02 P0）：音频不输出 multiframe。
+                     * 理由不是「不好看」，而是这个字段现在没有任何消费方：
+                     *   App 侧 av-audio-store.js 里 multiframe 出现 0 次；
+                     *   PC 侧 scene_marks.py 遇到音频形态（无 at_frame）直接抛 ValueError；
+                     *   audio_marks_remap.py 则静默丢弃 —— 连报告都不留。
+                     * 也就是说，产出来只会被吃掉，而且是无声地吃掉。
+                     *
+                     * 但「静默过滤」和「静默丢弃」只是把问题挪了个位置，
+                     * 所以这里必须留痕：节点上记 multiframe_dropped 计数（有才写）。 */
+                    var nDrop = (m.secs || []).length;
+                    if (nDrop > 0) {
+                        node.multiframe_dropped = (node.multiframe_dropped || 0) + nDrop;
+                    }
                 } else {
                     (m.frames || []).forEach(function (fr) {
                         node.points.push({ type: 'multiframe', at_frame: fr });
@@ -460,6 +470,16 @@
             });
         });
         order.sort(function (a, b) { return seqOf(b.target) - seqOf(a.target); });
+        /* F-07 留痕汇总：音频工程里若丢弃过多帧点，打一条日志，
+         * 让「数据少了」这件事可查，而不是只在内存里一闪而过。 */
+        var totalDropped = 0;
+        order.forEach(function (n) { if (n.multiframe_dropped) totalDropped += n.multiframe_dropped; });
+        if (meta.mode === 'audio' && totalDropped > 0) {
+            try {
+                console.log('[export] 音频已丢弃 ' + totalDropped + ' 个多帧点（F-07），涉及 ' +
+                    order.filter(function (n) { return n.multiframe_dropped; }).length + ' 段');
+            } catch (e) { /* */ }
+        }
         return {
             schema: 'moyutai.marks.v3',
             mode: meta.mode,

@@ -3090,6 +3090,12 @@ function hasMerge(seg) {
                 if (mig.migrated || mig.dropped) {
                     dlog('charRef 迁移：段级归并 ' + mig.migrated + ' 段，丢弃同段多余 ' + mig.dropped + ' 条');
                     saveAll(false);
+                    /* QA 2026-12-02：dlog 是日志不是提示。dropped > 0 说明用户的标注
+                     * 真的被合并/丢弃了，真机上必须让人看得见，否则永远不知道。 */
+                    if (mig.dropped > 0) {
+                        toast('已把旧的时刻级标注归并为段级：' + mig.migrated + ' 段，' +
+                            mig.dropped + ' 条同段重复已丢弃');
+                    }
                 }
             }
             S.files = [];

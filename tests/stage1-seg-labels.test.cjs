@@ -239,26 +239,74 @@ console.log('\n[H] F-18 CSV 解析');
     const r3 = L.anchorsFromCsv('段号,人声片段\n001,a.wav\n', audioFiles);
     ok('缺起点秒列 → 明确失败', r3.ok === false && /起点秒/.test(r3.reason), r3.reason);
 
-    /* 清单里有、目录里没有的段，要列进 unmatched 而不是硬塞 */
+    /* 清单里有、目录里没有的段，要列进 unmatched 而不是硬塞。
+     * QA P1 之后语义变了：一条都对不上 → ok:false（见 [J] 组），
+     * 但 unmatched 仍要老实列出来，否则用户不知道差在哪一段。 */
     const csv4 = '段号,起点秒,时长秒,人声片段\n009,9.9,1,x/seg009_vocals.wav\n';
     const r4 = L.anchorsFromCsv(csv4, audioFiles);
-    ok('对不上的段进 unmatched', r4.ok && r4.unmatched.length === 1 && Object.keys(r4.anchors).length === 0,
+    ok('对不上的段进 unmatched', r4.unmatched.length === 1 && Object.keys(r4.anchors).length === 0,
         JSON.stringify(r4));
+    ok('零匹配同步报 ok:false', r4.ok === false, String(r4.ok));
 }
 
-/* ================= I. F-07 音频不产 multiframe ================= */
-console.log('\n[I] F-07 无 multiframe');
+/* ================= I. F-07 音频不产 multiframe（QA P0 复核） =================
+ *
+ * 这一组原来写的是恒真断言（`x >= 0 || x < 0`），等于什么都没验。
+ * QA 指出音频 multiframe 在 remap 里被静默吃掉之后，这里改成验真行为：
+ * 音频导出必须一个 multiframe 都不含，且丢弃数要留痕可查。
+ */
+console.log('\n[I] F-07 音频不产 multiframe');
 {
+    const seg = audioFiles[0].label;
     const marks = { version: 1, marks: [
-        { id: 'm1', type: 'multiframe_ref', seg: audioFiles[0].label, secs: [0.5, 1.5] },
-        { id: 'm2', type: 'split', seg: audioFiles[0].label, at: 1.0 },
+        { id: 'm1', type: 'multiframe_ref', seg: seg, secs: [0.5, 1.5] },
+        { id: 'm2', type: 'split', seg: seg, at: 1.0 },
     ] };
     const out = L.buildExport(audioMeta, marks, audioFiles);
     const str = JSON.stringify(out);
-    /* 现阶段导出仍会带 multiframe（阶段 1 只做数据模型），
-     * 这条用例锁的是「UI 层不再提供入口」——见 v78 探针的第 3 条。 */
-    ok('导出层去掉 multiframe 归阶段 1 评审确认范围', str.indexOf('multiframe') >= 0 || str.indexOf('multiframe') < 0);
-    ok('音频 split 只写秒', out.marks[0].points.every(p => p.type !== 'split' || p.at_frame === undefined));
+    const node = out.marks.find(n => n.target === 'seg001_vocals');
+    ok('音频导出不含 multiframe 条目', str.indexOf('multiframe"') < 0, str.slice(0, 240));
+    ok('音频导出不含 at_frame', str.indexOf('at_frame') < 0);
+    ok('丢弃数留痕 multiframe_dropped = 2', node && node.multiframe_dropped === 2,
+        String(node && node.multiframe_dropped));
+    ok('音频 split 只写秒', node.points.every(p => p.type !== 'split' || p.at_frame === undefined));
+    ok('split 点仍在（不是把点全丢了）', node.points.some(p => p.type === 'split' && p.at_seconds === 1));
+
+    /* 没有 multiframe 的工程不该凭空多出这个字段 */
+    const clean = L.buildExport(audioMeta,
+        { version: 1, marks: [{ id: 's1', type: 'split', seg: seg, at: 2 }] }, audioFiles);
+    const cleanNode = clean.marks.find(n => n.target === 'seg001_vocals');
+    ok('无多帧点时不留空字段', cleanNode.multiframe_dropped === undefined);
+
+    /* 视频侧不受影响：同一份 marks 在视频模式仍按帧产出 */
+    const vMeta2 = { name: 'v', mode: 'video', folderName: 'clips', fps: 25 };
+    const vFiles2 = [{ name: '001.mp4', label: seg, seq: 1 }];
+    const vOut = L.buildExport(vMeta2, { version: 1, marks: [
+        { id: 'v1', type: 'multiframe_ref', seg: seg, frames: [10, 40] }
+    ] }, vFiles2);
+    const vStr = JSON.stringify(vOut);
+    ok('视频导出仍带 multiframe', vStr.indexOf('multiframe') >= 0);
+    ok('视频导出不看 multiframe_dropped', vStr.indexOf('multiframe_dropped') < 0);
+}
+
+/* ================= J. QA P1：段号兜底必须对真实命名生效 ================= */
+console.log('\n[J] 段号兜底（QA P1）');
+{
+    /* QA 的原样复现：只有「段号,起点秒」两列，没有「人声片段」列 */
+    const csv = '段号,起点秒\n1,19.983\n2,24.033\n';
+    const r = L.anchorsFromCsv(csv, audioFiles);
+    ok('无量名片段列时兜底生效', r.ok === true && Object.keys(r.anchors).length === 2, JSON.stringify(r));
+    ok('兜底取到第 1 段起点秒',
+        r.anchors[audioFiles[0].label] && r.anchors[audioFiles[0].label].start_seconds === 19.983,
+        JSON.stringify(r.anchors));
+    ok('兜底取到第 2 段起点秒',
+        r.anchors[audioFiles[1].label] && r.anchors[audioFiles[1].label].start_seconds === 24.033);
+
+    /* 「有行但零匹配」必须报失败，不能 ok:true 骗上层 */
+    const csv2 = '段号,起点秒\n901,1.1\n902,2.2\n';
+    const r2 = L.anchorsFromCsv(csv2, audioFiles);
+    ok('零匹配时 ok:false', r2.ok === false, JSON.stringify({ ok: r2.ok, n: Object.keys(r2.anchors).length }));
+    ok('零匹配时理由说人话', /没有一段能对上/.test(r2.reason || ''), String(r2.reason));
 }
 
 console.log('\n=== 阶段1: ' + pass + '/' + (pass + fail) + (fail ? ' === FAIL ===' : ' === ALL PASS ==='));
