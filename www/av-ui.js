@@ -543,6 +543,13 @@ function build() {
         var expBtn = el('button', 'av-top-btn av-primary', '📤 导出');
         expBtn.addEventListener('click', exportJson);
         topEl.appendChild(expBtn);
+        /* 阶段 1：音频工程的段起点秒来自 切分清单.csv，给一个手动入口 */
+        var csvBtn = el('button', 'av-top-btn', '📋 清单');
+        csvBtn.addEventListener('click', function () {
+            if (S.meta && S.meta.mode === 'audio') pickAudioCsv();
+            else toast('清单关联只用于音频工程');
+        });
+        topEl.appendChild(csvBtn);
         page.appendChild(topEl);
 
         bodyEl = el('div', 'av-body');
@@ -631,7 +638,10 @@ function build() {
         // ===== 工具行（#5 顺序：⤴并入前段 | ✂分割点 | ▦多帧点 | fps）=====
         ovlEl = el('div', 'av-ovl');
         btnChar = el('button', 'av-ovl-btn av-charbtn', '⚑ 角色打标');
-        btnChar.addEventListener('click', openTagEditor);
+        /* 音频没有帧，打标是段级（F-04）；视频原样走时刻级打标，不改 */
+        btnChar.addEventListener('click', function () {
+            if (S.meta && S.meta.mode === 'audio') openSegTagEditor(); else openTagEditor();
+        });
         ovlEl.appendChild(btnChar);
         btnMerge = el('button', 'av-ovl-btn', '⤴ 并入前段');
         btnMerge.addEventListener('click', toggleMerge);
@@ -1112,6 +1122,245 @@ function hasMerge(seg) {
         });
     }
 
+    /* ================= 阶段 1：音频段锚点（F-18）+ 段级打标（F-04） =================
+     *
+     * 为什么音频要单独一套：视频的 char_ref 是「某帧上画了遮罩」，音频没有帧，
+     * 打标就是「这一段是谁在说话」。所以数据的单位不同，不能共用一套流程。
+     */
+
+    /* 读 切分清单.csv 并落进 meta.segAnchors。
+     * 三级取用顺序与分镜清单一致（记住的 uri → 上一级同名文件 → 手动选一次），
+     * 因为老板的目录结构本来就是 <工作目录>/切分清单.csv + audio/<工程名>/。 */
+    var audioCsvGuideShown = false;
+
+    function applyAudioCsv(text) {
+        var r = L.anchorsFromCsv(text, S.files);
+        if (!r.ok) {
+            dlog('audioCsv: parse FAIL ' + r.reason);
+            toast('切分清单不可用：' + r.reason);
+            return Promise.resolve(false);
+        }
+        var n = Object.keys(r.anchors).length;
+        S.meta.segAnchors = r.anchors;
+        saveAll(false);
+        dlog('audioCsv: 锚点 ' + n + ' 段，行 ' + r.rows + '，坏行 ' + r.bad +
+            (r.unmatched.length ? '，未匹配 ' + r.unmatched.length + '（' + r.unmatched.slice(0, 3).join('/') + '）' : ''));
+        if (!n) {
+            /* 解析成功但一段都没对上，说明清单和当前目录不是一套——必须说清楚 */
+            toast('切分清单里没有一段能对上当前文件，请确认选了正确的清单');
+            return Promise.resolve(false);
+        }
+        if (r.unmatched.length) {
+            toast('已读 ' + n + ' 段起点秒；' + r.unmatched.length + ' 段在清单里但目录中没有');
+        } else {
+            toast('已从切分清单读取 ' + n + ' 段起点秒');
+        }
+        return Promise.resolve(true);
+    }
+
+    function tryAutoAudioCsv() {
+        if (!S.meta || S.meta.mode !== 'audio') return Promise.resolve(false);
+        var p = ms();
+        if (!p) return Promise.resolve(false);
+        /* ① 记住的 uri */
+        if (S.meta.audioCsvUri) {
+            return p.readText({ uri: S.meta.audioCsvUri }).then(function (r) {
+                return applyAudioCsv(r && r.text || '');
+            }).catch(function (e) {
+                dlog('audioCsv: readText ERR ' + (e && (e.message || e) || e));
+                S.meta.audioCsvUri = null; saveAll(false);
+                return false;
+            });
+        }
+        /* ② 上一级同名文件（SAF 只能靠原生反推父目录） */
+        if (p.findSiblingCsv) {
+            return p.findSiblingCsv({ uri: S.meta.folderUri, name: '切分清单.csv' }).then(function (r) {
+                if (r && r.found && r.uri) {
+                    S.meta.audioCsvUri = r.uri;
+                    S.meta.audioCsvName = r.name || '切分清单.csv';
+                    saveAll(false);
+                    dlog('audioCsv: 上一级命中 ' + String(r.uri).slice(0, 50));
+                    return p.readText({ uri: r.uri }).then(function (t) {
+                        return applyAudioCsv(t && t.text || '');
+                    });
+                }
+                dlog('audioCsv: 上一级未命中 (' + ((r && r.reason) || '无同名文件') + ')');
+                return guidePick();
+            }).catch(function (e) {
+                dlog('audioCsv: findSiblingCsv ERR ' + (e && (e.message || e) || e));
+                return guidePick();
+            });
+        }
+        return guidePick();
+
+        function guidePick() {
+            if (audioCsvGuideShown) return Promise.resolve(false);
+            audioCsvGuideShown = true;
+            if (!p.pickCsv) return Promise.resolve(false);
+            /* 不自动弹窗：音频工程可能就想裸打标，强制选清单反而打断。
+             * 只给一行提示 + 顶栏按钮，用户想用再点。 */
+            toast('未找到切分清单.csv。点顶栏「📋 清单」可导入段起点秒，否则无法校验是否被外部重切');
+            return Promise.resolve(false);
+        }
+    }
+
+    /* 手动选一次切分清单（顶栏按钮） */
+    function pickAudioCsv() {
+        var p = ms();
+        if (!p || !p.pickCsv) { toast('插件不支持选择文件'); return; }
+        p.pickCsv().then(function (res) {
+            if (!res || !res.uri) return;
+            S.meta.audioCsvUri = res.uri;
+            S.meta.audioCsvName = res.name || '切分清单.csv';
+            saveAll(false);
+            return p.readText({ uri: res.uri }).then(function (t) {
+                return applyAudioCsv(t && t.text || '');
+            }).then(function () {
+                checkRebuild();
+                renderList();
+            });
+        }).catch(function (e) {
+            dlog('audioCsv: pickCsv ERR ' + (e && (e.message || e) || e));
+            toast('读取切分清单失败：' + (e && e.message || e));
+        });
+    }
+
+    /* ---- 段级打标：一段一条，选角色 + 两个文本框 ---- */
+    function openSegTagEditor() {
+        if (!S.project) { toast('未打开工程'); return; }
+        if (S.meta.mode !== 'audio') { openTagEditor(); return; }
+        var seg = curSeg();
+        if (!seg) { toast('先选择片段'); return; }
+        var cards = curCards();
+        if (!cards.cards.length) { toast('先设定角色卡'); openCharDialog(); return; }
+        var cur = L.segCharRef(S.marks, seg);
+        var picked = {};
+        (cur && cur.chars || []).forEach(function (c) { if (c && c.name) picked[c.name] = c; });
+
+        var mask = el('div', 'cgm-sheet open');
+        mask.innerHTML =
+            '<div class="cgm-mask"></div>' +
+            '<div class="cgm-card" style="max-height:86vh;overflow:auto">' +
+            '<div class="cgm-grab"></div>' +
+            '<div class="cgm-head"><div class="ttl">段 ' + seg + ' · 角色打标</div>' +
+            '<button class="cgm-x" data-close>✕</button></div>' +
+            '<div class="cgm-body"></div></div>';
+        document.body.appendChild(mask);
+        var closeMe = function () { if (mask.parentNode) mask.parentNode.removeChild(mask); };
+        mask.querySelector('.cgm-mask').addEventListener('click', closeMe);
+        mask.querySelector('[data-close]').addEventListener('click', closeMe);
+
+        var body = mask.querySelector('.cgm-body');
+        var wrapStyle = 'padding:0 12px 12px';
+
+        var listBox = el('div');
+        listBox.style.cssText = wrapStyle;
+        listBox.appendChild(el('div', null, '本段角色（可多选）')).style.cssText =
+            'color:#9aa4b6;font-size:12px;margin:6px 0';
+        var chosen = {};
+        Object.keys(picked).forEach(function (n) { chosen[n] = true; });
+        cards.cards.forEach(function (c) {
+            var row = el('label');
+            row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid rgba(255,255,255,.06)';
+            var cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = !!chosen[c.name];
+            cb.addEventListener('change', function () { chosen[c.name] = cb.checked; });
+            row.appendChild(cb);
+            row.appendChild(el('span', null, c.name));
+            if (c.tag) {
+                var tg = el('span', null, c.tag);
+                tg.style.cssText = 'color:#7d8698;font-size:11px';
+                row.appendChild(tg);
+            }
+            listBox.appendChild(row);
+        });
+        body.appendChild(listBox);
+
+        /* 段级文本：原台词只读（来自 CSV），替换台词可编辑（F-11） */
+        var ax = (S.meta.segAnchors || {})[seg] || {};
+        var textBox = el('div');
+        textBox.style.cssText = wrapStyle;
+        if (ax.text) {
+            var srcLab = el('div', null, '原台词（清单只读）');
+            srcLab.style.cssText = 'color:#9aa4b6;font-size:12px;margin:10px 0 4px';
+            textBox.appendChild(srcLab);
+            var src = el('div', null, ax.text);
+            src.style.cssText = 'background:rgba(255,255,255,.05);border-radius:8px;padding:8px;font-size:12px;color:#c3cbd8';
+            textBox.appendChild(src);
+        }
+        var newLab = el('div', null, '替换台词');
+        newLab.style.cssText = 'color:#9aa4b6;font-size:12px;margin:10px 0 4px';
+        textBox.appendChild(newLab);
+        var taNew = document.createElement('textarea');
+        taNew.value = (cur && cur.text_new) || '';
+        taNew.setAttribute('rows', '3');
+        taNew.style.cssText = 'width:100%;box-sizing:border-box;background:rgba(255,255,255,.07);color:#e6ebf2;' +
+            'border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:8px;font-size:12px';
+        textBox.appendChild(taNew);
+
+        var regenLab = el('label');
+        regenLab.style.cssText = 'display:flex;align-items:center;gap:8px;margin:10px 0 0;font-size:12px;color:#c3cbd8';
+        var cbRegen = document.createElement('input');
+        cbRegen.type = 'checkbox';
+        cbRegen.checked = !!(cur && cur.regen);
+        regenLab.appendChild(cbRegen);
+        regenLab.appendChild(document.createTextNode('需要重新生成音频'));
+        textBox.appendChild(regenLab);
+        body.appendChild(textBox);
+
+        var btns = el('div');
+        btns.style.cssText = 'display:flex;gap:10px;padding:4px 12px 14px';
+        var okB = el('button', 'av-top-btn av-primary', '保存');
+        okB.style.flex = '1';
+        okB.addEventListener('click', function () {
+            var entries = [];
+            cards.cards.forEach(function (c) {
+                if (!chosen[c.name]) return;
+                var e = { cardId: c.id, name: c.name };
+                e.global_desc = (picked[c.name] && cGlobalDescOf(picked[c.name])) || cGlobalDescOf(c) || '';
+                e.prompt_extend = (picked[c.name] && cPromptExtendOf(picked[c.name])) || cPromptExtendOf(c) || '';
+                entries.push(e);
+            });
+            if (!entries.length) {
+                /* 全不选 = 清空本段标签（与视频侧 v55b 一致：打点保留、角标消失） */
+                if (L.removeSegCharRef(S.marks, seg)) {
+                    saveAll(false);
+                    renderList(); renderTicks();
+                    toast('已清空段 ' + seg + ' 的角色标签');
+                }
+                closeMe();
+                return;
+            }
+            var anchor = { start_seconds: ax.start_seconds, duration: ax.duration };
+            var m = L.upsertSegCharRef(S.marks, seg, entries, anchor);
+            if (taNew.value.trim()) m.text_new = taNew.value; else delete m.text_new;
+            if (cbRegen.checked) m.regen = true; else delete m.regen;
+            saveAll(false);
+            renderList(); renderTicks();
+            toast('段 ' + seg + '：' + entries.length + ' 个角色' + (ax.start_seconds != null ? '（起点 ' + ax.start_seconds + 's）' : ''));
+            closeMe();
+        });
+        btns.appendChild(okB);
+        var cancelB = el('button', 'av-top-btn', '取消');
+        cancelB.style.flex = '1';
+        cancelB.addEventListener('click', closeMe);
+        btns.appendChild(cancelB);
+        body.appendChild(btns);
+    }
+
+    /* 与 av-store 的兼容层同口径：旧名兜底 */
+    function cGlobalDescOf(c) {
+        if (!c) return '';
+        if (typeof c.global_desc === 'string') return c.global_desc;
+        return typeof c.orig_char_desc === 'string' ? c.orig_char_desc : '';
+    }
+    function cPromptExtendOf(c) {
+        if (!c) return '';
+        if (typeof c.prompt_extend === 'string') return c.prompt_extend;
+        return typeof c.dest_char_desc === 'string' ? c.dest_char_desc : '';
+    }
+
     /* ---- v51b/c：分镜清单诊断日志 ----
      * 只走 dlog（DebugLog 原生日志，「🐞 日志」按钮可见/可发回），
      * 不再另写 localStorage（老板反馈：日志按钮本来就有一套）。 */
@@ -1265,8 +1514,14 @@ function hasMerge(seg) {
                 toast('目录里没有' + (S.meta.mode === 'audio' ? '音频' : '视频') + '文件');
             }
             renderSideHead();
-            checkRebuild();        // F-19：外部重建检测（阶段 0.5）
-            tryAutoStoryboard();   // v51：文件夹就绪后自动关联分镜清单
+            /* 阶段 1 / F-18：音频先读 切分清单.csv 拿段锚点，再做 F-19 比对。
+             * 顺序不能反：F-19 的指纹就靠这些起点秒，先比对只会得到 unknown。 */
+            tryAutoAudioCsv().then(function () {
+                checkRebuild();        // F-19：外部重建检测（阶段 0.5）
+            }, function () {
+                checkRebuild();
+            });
+            tryAutoStoryboard();   // v51：文件夹就绪时自动关联分镜清单
             return startServer();
         }).then(function () {
             renderList();
@@ -1311,8 +1566,12 @@ function hasMerge(seg) {
      */
     function startSecOf() {
         return function (f, i) {
-            /* 音频：标记里的 start_seconds 直接就是段起点秒 */
+            /* 音频：段起点秒来自 切分清单.csv（meta.segAnchors，F-18 的权威来源）。
+             * 标记里自带的 start_seconds 只做兜底——标记是用户产物，清单是机器产物，
+             * 清单在、就用清单；清单被删了才退到标记上次记下的值。 */
             if (S.meta.mode === 'audio') {
+                var ax = (S.meta.segAnchors || {})[f.label];
+                if (ax && ax.start_seconds != null) return ax.start_seconds;
                 var mk = null;
                 (S.marks.marks || []).forEach(function (m) {
                     if (m.seg === f.label && m.start_seconds != null) mk = m;
@@ -1435,33 +1694,66 @@ function hasMerge(seg) {
     var vizKeys = [];         // LRU，最多留 3 个
     var vizBusy = null;       // 正在解码的文件名
 
+    /* 阶段 1（QA 待办）：applyStageMode 曾是音频/视频 UI 的唯一遗留交错点。
+     * 现在拆成 applyAudioStage() / applyVideoStage()，两个函数互不知情，
+     * 只由 applyStageMode() 做一次分发。这样阶段 1 之后动音频不会再牵到视频。 */
     function applyStageMode() {
-        var isAudio = !!(S.meta && S.meta.mode === 'audio');
-        if (videoEl) videoEl.style.display = isAudio ? 'none' : 'block';
-        if (audioCv) audioCv.style.display = isAudio ? 'block' : 'none';
+        if (!S.meta) return;
+        if (S.meta.mode === 'audio') applyAudioStage(); else applyVideoStage();
+    }
+
+    /* ---- 音频舞台：时频图可见、视频层隐藏、白底深色字 ---- */
+    function applyAudioStage() {
+        if (videoEl) videoEl.style.display = 'none';
+        if (audioCv) audioCv.style.display = 'block';
         if (!page) return;
-        page.classList.toggle('av-audio-mode', isAudio);
+        page.classList.add('av-audio-mode');
         /* v46c：applyLayoutGuard 用内联样式把颜色写死了（内联优先级高于类选择器），
          * 所以这里必须同时改内联值，否则白底上是浅色字根本看不见。 */
         if (posEl) {
-            posEl.style.color = isAudio ? '#1c1c22' : '#eee';
-            posEl.style.background = isAudio ? 'rgba(255,255,255,0.58)' : 'rgba(16,18,24,0.18)';
-            posEl.style.border = isAudio ? '1px solid rgba(0,0,0,0.1)' : 'none';
+            posEl.style.color = '#1c1c22';
+            posEl.style.background = 'rgba(255,255,255,0.58)';
+            posEl.style.border = '1px solid rgba(0,0,0,0.1)';
         }
-        if (ovlEl) {
-            ovlEl.style.background = isAudio ? 'rgba(255,255,255,0.3)' : 'rgba(16,18,24,0.14)';
-        }
-        if (tlWrap) {
-            tlWrap.style.background = isAudio ? 'rgba(255,255,255,0.42)' : 'rgba(16,18,24,0.16)';
-        }
+        if (ovlEl) ovlEl.style.background = 'rgba(255,255,255,0.3)';
+        if (tlWrap) tlWrap.style.background = 'rgba(255,255,255,0.42)';
         var btns = [btnMerge, btnSplit, btnMulti];
         for (var b = 0; b < btns.length; b++) {
             if (!btns[b]) continue;
-            btns[b].style.background = isAudio ? 'rgba(255,255,255,0.74)' : '';
+            btns[b].style.background = 'rgba(255,255,255,0.74)';
             btns[b].style.color = '';
-            btns[b].style.textShadow = isAudio ? '0 1px 1px rgba(255,255,255,0.8)' : '';
-            btns[b].style.border = isAudio ? '1px solid rgba(0,0,0,0.14)' : '';
+            btns[b].style.textShadow = '0 1px 1px rgba(255,255,255,0.8)';
+            btns[b].style.border = '1px solid rgba(0,0,0,0.14)';
         }
+        /* F-07：音频没有帧，多帧参考点按钮不该出现在界面上。
+         * 之前只是「点了没意义」，现在直接不给按——按钮在但无效比不在更让人困惑。 */
+        if (btnMulti) btnMulti.style.display = 'none';
+        if (btnChar) btnChar.style.display = '';
+    }
+
+    /* ---- 视频舞台：视频可见、时频图隐藏、深底浅色字 ---- */
+    function applyVideoStage() {
+        if (videoEl) videoEl.style.display = 'block';
+        if (audioCv) audioCv.style.display = 'none';
+        if (!page) return;
+        page.classList.remove('av-audio-mode');
+        if (posEl) {
+            posEl.style.color = '#eee';
+            posEl.style.background = 'rgba(16,18,24,0.18)';
+            posEl.style.border = 'none';
+        }
+        if (ovlEl) ovlEl.style.background = 'rgba(16,18,24,0.14)';
+        if (tlWrap) tlWrap.style.background = 'rgba(16,18,24,0.16)';
+        var btns = [btnMerge, btnSplit, btnMulti];
+        for (var b = 0; b < btns.length; b++) {
+            if (!btns[b]) continue;
+            btns[b].style.background = '';
+            btns[b].style.color = '';
+            btns[b].style.textShadow = '';
+            btns[b].style.border = '';
+        }
+        if (btnMulti) btnMulti.style.display = '';
+        if (btnChar) btnChar.style.display = '';
     }
 
     function vizPlaceholder(txt) {
@@ -1938,8 +2230,9 @@ function hasMerge(seg) {
                     }
                 });
             }
-            // v46：音频参考点是秒，直接映射
-            if (m.type === 'char_ref') {
+            // v46：音频参考点是秒，直接映射；
+            // 阶段 1 起音频是段级标签（没有 at），整段有标就画在段首，不假装有精确位置。
+            if (m.type === 'char_ref' && typeof m.at === 'number') {
                 var kc = el('i', 'av-tick av-tick-char');
                 kc.style.left = (m.at / d * 100) + '%';
                 ticksEl.appendChild(kc);
@@ -2199,7 +2492,15 @@ function hasMerge(seg) {
                 }
             });
             S.marks.marks.push({ id: 'm' + Date.now(), type: 'split', seg: seg, at: qtA, note: '' });
-            toast('✂ 分割点 @' + fmt2(qtA) + 's' + (rmA ? '（该时刻的多帧参考已移除）' : ''));
+            /* F-05：切开之后已经不是原来那一段了，两段都得重新打标。
+             * 只清音频的段级标签；视频的时刻级 char_ref 有帧号锚着，切开后仍然有效，不动。 */
+            var clearedA = L.clearLabelsOnSplit(S.marks, seg);
+            if (clearedA) {
+                dlog('split: 清空段 ' + seg + ' 的 ' + clearedA.chars + ' 个角色标签（需重新打标）');
+            }
+            toast('✂ 分割点 @' + fmt2(qtA) + 's' +
+                (rmA ? '（该时刻的多帧参考已移除）' : '') +
+                (clearedA ? '｜本段已切开，角色标签已清空，两段都需重新打标' : ''));
         } else {
             var qt = L.quantize(t, 'video', effFps(), 0);
             var qfr = L.frameAt(qt, effFps());
@@ -2236,7 +2537,11 @@ function hasMerge(seg) {
             toast('已解除并入前段（' + seg + '）');
         } else {
             S.marks.marks.push({ id: 'm' + Date.now(), type: 'merge_prev', seg: seg, note: '' });
-            toast('⤴ ' + seg + ' 并入前段');
+            /* F-06：并入前段 → 后段标签丢弃，前段标签保留。
+             * 提示里必须说清丢了谁，否则用户很难意识到刚才的标注没了。 */
+            var dropped = (S.meta.mode === 'audio') ? L.dropLabelsOnMerge(S.marks, seg) : null;
+            toast('⤴ ' + seg + ' 并入前段' +
+                (dropped ? '｜本段角色标签已丢弃（' + (dropped.names.join('、') || '无') + '），前段保留' : ''));
         }
         saveAll(false);
         renderList();
@@ -2778,6 +3083,15 @@ function hasMerge(seg) {
             S.meta = L.loadMeta(projectName) || L.emptyMeta(projectName, 'video');
             S.marks = L.loadMarks(projectName);
             setRebuildUnknown(false);   // F-19：每次打开工程先清零，避免上个工程的提示残留
+            /* 阶段 1：音频旧数据兼容——带 at 的时刻级 char_ref 归并成段级。
+             * 视频侧不碰（F-17 零回归），所以只在 audio 模式下跑。 */
+            if (S.meta.mode === 'audio') {
+                var mig = L.migrateCharRefs(S.marks);
+                if (mig.migrated || mig.dropped) {
+                    dlog('charRef 迁移：段级归并 ' + mig.migrated + ' 段，丢弃同段多余 ' + mig.dropped + ' 条');
+                    saveAll(false);
+                }
+            }
             S.files = [];
             S.cur = -1;
             S.fps = S.meta.fps || null;

@@ -89,6 +89,260 @@
         if (buf.length) node.chars = buf;
     }
 
+    /* ========== 阶段 1：段级标签 + 段锚点（F-18） ==========
+     *
+     * 视频的 char_ref 是「时刻级」（at = 段内秒，对应一帧，带遮罩），音频没有帧，
+     * 打标天然是「这一段是谁在说话」，所以这里是段级：{ id, type, seg, start_seconds, duration, chars }。
+     *
+     * 两种粒度必须共存：视频侧 F-17 要求零回归，不能为了音频把 at 删掉。
+     * 所以本模块只提供音频自己的实现，av-store 那边视频分支原样不动。
+     */
+
+    /* 段锚点索引：label → { start_seconds, duration }。
+     * 来源优先级（都由调用方决定后塞进来）：
+     *   1. meta.segAnchors（从 切分清单.csv 的「起点秒 / 时长秒」列读出，唯一可靠来源）
+     *   2. 标记自带的 start_seconds（导出产物回灌）
+     * 为什么不做「段首或累计时长推算」：重建后累计时长会变，起点秒不会。 */
+    function anchorsIndex(meta, marks) {
+        var out = {};
+        var src = (meta && meta.segAnchors) || null;
+        if (src) {
+            Object.keys(src).forEach(function (k) {
+                var a = src[k] || {};
+                if (a.start_seconds == null) return;
+                out[k] = {
+                    start_seconds: secOf3(a.start_seconds),
+                    duration: a.duration == null ? null : secOf3(a.duration)
+                };
+            });
+        }
+        ((marks && marks.marks) || []).forEach(function (m) {
+            if (!m || m.type !== 'char_ref' || m.start_seconds == null) return;
+            if (out[m.seg]) return;                    /* 清单优先，标记只兜底 */
+            out[m.seg] = {
+                start_seconds: secOf3(m.start_seconds),
+                duration: m.duration == null ? null : secOf3(m.duration)
+            };
+        });
+        return out;
+    }
+
+    /* 3 位小数：与 切分清单.csv 的精度、PC 侧 remap 脚本一致 */
+    function secOf3(v) {
+        var n = Number(v);
+        return isFinite(n) ? Number(n.toFixed(3)) : null;
+    }
+
+    /** 某段的段级标签条目（同段至多一条，这是 F-04 的前提） */
+    function segCharRef(marks, seg) {
+        var hit = null;
+        ((marks && marks.marks) || []).forEach(function (m) {
+            if (m.type === 'char_ref' && m.seg === seg) hit = m;
+        });
+        return hit;
+    }
+
+    /**
+     * 写入段级标签。段级 = 一段一条，重复写就覆盖（不去重多条）。
+     * @param {object} marks
+     * @param {string} seg 段 label
+     * @param {Array} chars [{cardId,name,global_desc,prompt_extend,mask}]
+     * @param {object} anchor {start_seconds,duration} 可为 null（拿不到就留空，不编造）
+     */
+    function upsertSegCharRef(marks, seg, chars, anchor) {
+        var m = segCharRef(marks, seg);
+        if (!m) {
+            m = {
+                id: 'cr-' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36),
+                type: 'char_ref', seg: seg, chars: []
+            };
+            marks.marks.push(m);
+        }
+        m.chars = chars || [];
+        /* 只有真的拿到才写，拿不到就不写——宁可缺字段，也不写 0 去骗下游 */
+        if (anchor && anchor.start_seconds != null) {
+            m.start_seconds = secOf3(anchor.start_seconds);
+            if (anchor.duration != null) m.duration = secOf3(anchor.duration);
+        }
+        delete m.at;                 /* 段级不留时刻字段 */
+        return m;
+    }
+
+    function removeSegCharRef(marks, seg) {
+        var before = marks.marks.length;
+        marks.marks = marks.marks.filter(function (m) { return !(m.type === 'char_ref' && m.seg === seg); });
+        return marks.marks.length < before;
+    }
+
+    /**
+     * 旧数据兼容：把带 at 的时刻级 char_ref 归并成段级。
+     * 规则（DEVELOPMENT 阶段 1 第 3 条）：同段多条取最后一条。
+     * 为什么取最后一条而不是合并：时刻级本来就是「某一帧上的标注」，
+     * 段级只能表达一个身份，合并多帧的多个人物反而会造出一个谁也不是的混合体。
+     * 返回 {migrated, dropped} 供调用方写日志。
+     */
+    function migrateCharRefs(marks) {
+        var list = (marks && marks.marks) || [];
+        var lastBySeg = {};
+        var legacy = [];
+        list.forEach(function (m) {
+            if (m && m.type === 'char_ref' && m.at != null) legacy.push(m);
+        });
+        if (!legacy.length) return { migrated: 0, dropped: 0 };
+        legacy.forEach(function (m) {
+            var cur = lastBySeg[m.seg];
+            /* 「最后一条」按数组顺序算：后写的覆盖先写的 */
+            if (!cur || list.indexOf(m) > list.indexOf(cur)) lastBySeg[m.seg] = m;
+        });
+        var dropped = 0;
+        legacy.forEach(function (m) {
+            var keep = lastBySeg[m.seg] === m;
+            if (!keep) {
+                marks.marks.splice(marks.marks.indexOf(m), 1);
+                dropped++;
+                return;
+            }
+            if (m.start_seconds == null) {
+                /* 旧数据没有锚点：at 只是段内秒，不能当起点秒用，只能留空 */
+                delete m.at;
+            } else {
+                delete m.at;
+            }
+        });
+        return { migrated: Object.keys(lastBySeg).length, dropped: dropped };
+    }
+
+    /**
+     * 分割点的段级影响（F-05）：切开后两段都不是原来那段了，标签必须清空。
+     * 只清「段级」char_ref，不动视频的时刻级数据。
+     * 返回被清掉的段标签（无则 null），UI 据此提示「需重新打标」。
+     */
+    function clearLabelsOnSplit(marks, seg) {
+        /* 注意：不能用 segCharRef 的返回值来统计。
+         * 旧数据迁移前，同一段可能同时有多条带 at 的 char_ref；
+         * segCharRef 只返回最后一条，拿它统计就会「报 1 删多」，
+         * 而 removeSegCharRef 是按段删全部——数字说少、实际删多，是个静默偏差。 */
+        var total = 0, found = false;
+        ((marks && marks.marks) || []).forEach(function (m) {
+            if (m.type !== 'char_ref' || m.seg !== seg) return;
+            found = true;
+            total += (m.chars || []).length;
+        });
+        if (!found) return null;
+        removeSegCharRef(marks, seg);
+        return { seg: seg, chars: total };
+    }
+
+    /**
+     * 合并的段级影响（F-06）：后段并入前段 → 后段标签丢弃，前段标签保留。
+     * 前段根本不用动，这里只负责把后段的清掉并报告「丢了什么」。
+     */
+    function dropLabelsOnMerge(marks, seg) {
+        /* 同 clearLabelsOnSplit：按段删全部，名字就要全部收集，
+         * 否则「丢了什么」这个提示会说少。 */
+        var names = [], found = false;
+        ((marks && marks.marks) || []).forEach(function (m) {
+            if (m.type !== 'char_ref' || m.seg !== seg) return;
+            found = true;
+            (m.chars || []).forEach(function (c) { if (c && c.name) names.push(c.name); });
+        });
+        if (!found) return null;
+        removeSegCharRef(marks, seg);
+        return { seg: seg, names: names };
+    }
+
+    /* ---------- 切分清单.csv → 段锚点 ----------
+     *
+     * 真实表头（11 列，实测）：
+     *   段号,起点时间码,终点时间码,起点秒,终点秒,时长秒,人声片段,背景片段,原声片段,说话人,台词
+     * 必须按列名取值，不能按下标：audio_man 的 _DEFAULT_HEADER 只定义 9 列，
+     * 说话人/台词是后面流程追加的，列序在别的工程里可能不同。
+     *
+     * 解析复用 storyboard.js 的 parseCsv（已处理 CRLF / 引号内逗号 / 全半角），
+     * 不另写一份——那边是同一批文件喂出来的，行为已经对齐过。
+     */
+    function csvGrid(text) {
+        var sb = window.__storyboard;
+        if (sb && sb.parseCsv) {
+            var g = sb.parseCsv(text);
+            if (Array.isArray(g)) return g;
+        }
+        /* 兜底：极简解析（宁可粗糙，也不能因为 storyboard 没加载就整块不可用） */
+        return String(text || '').replace(/\r/g, '').split('\n').filter(function (l) { return l.trim(); })
+            .map(function (l) { return l.split(',').map(function (c) { return c.trim(); }); });
+    }
+
+    function numOf(v) {
+        var n = parseFloat(String(v == null ? '' : v).trim());
+        return isFinite(n) ? n : null;
+    }
+
+    /**
+     * 由 切分清单.csv 得到 label → {start_seconds,duration,speaker,text}。
+     * label 的算法必须与 buildFileList 一致：有尾部数字用数字，否则 auto-N。
+     * 这里按「人声片段」列的文件名反推（seg001_vocals.wav → parseSeq 末尾不是数字 → auto-N），
+     * 所以调用方要传 files 进来对齐，不能自己猜。
+     */
+    function anchorsFromCsv(text, files) {
+        var grid = csvGrid(text);
+        if (!grid || grid.length < 2) return { ok: false, reason: 'CSV 为空或没有数据行', anchors: {} };
+        var head = grid[0].map(function (h) { return String(h || '').trim().toLowerCase(); });
+        function col() {
+            for (var a = 0; a < arguments.length; a++) {
+                var want = String(arguments[a]).toLowerCase();
+                var i = head.indexOf(want);
+                if (i >= 0) return i;
+            }
+            return -1;
+        }
+        var iSeg = col('段号', 'seg'), iStart = col('起点秒', 'start'),
+            iDur = col('时长秒', 'duration', '时长'), iEnd = col('终点秒', 'end'),
+            iVocal = col('人声片段', 'vocals'), iSpk = col('说话人', 'speaker'),
+            iText = col('台词', 'text', 'line');
+        if (iStart < 0) return { ok: false, reason: 'CSV 缺「起点秒」列', anchors: {} };
+
+        var byName = {};
+        (files || []).forEach(function (f) {
+            byName[f.name.replace(/\.[^.]+$/, '')] = f;      /* 去扩展名，和导出 target 口径一致 */
+        });
+
+        var anchors = {}, rows = 0, bad = 0, unmatched = [];
+        for (var r = 1; r < grid.length; r++) {
+            var row = grid[r];
+            if (!row || !row.length) continue;
+            var st = numOf(row[iStart]);
+            if (st == null) { bad++; continue; }
+            rows++;
+            /* 定位 label：优先按「人声片段」的真实文件名，其次按段号 */
+            var label = null;
+            var vocal = iVocal >= 0 ? String(row[iVocal] || '').trim() : '';
+            var base = vocal.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '');
+            if (base) {
+                var f = byName[base];
+                if (f) label = f.label;
+            }
+            if (!label && iSeg >= 0) {
+                var segNo = String(row[iSeg] || '').trim().replace(/^0+/, '');
+                var hit = null;
+                (files || []).forEach(function (f2) { if (String(f2.seq) === segNo) hit = f2; });
+                if (hit) label = hit.label;
+            }
+            if (!label) { unmatched.push(vocal || ('#' + r)); continue; }
+            var dur = iDur >= 0 ? numOf(row[iDur]) : null;
+            if (dur == null && iEnd >= 0) {
+                var en = numOf(row[iEnd]);
+                if (en != null) dur = en - st;
+            }
+            anchors[label] = {
+                start_seconds: secOf3(st),
+                duration: dur == null ? null : secOf3(dur),
+                speaker: iSpk >= 0 ? String(row[iSpk] || '').trim() : '',
+                text: iText >= 0 ? String(row[iText] || '') : ''
+            };
+        }
+        return { ok: true, rows: rows, bad: bad, unmatched: unmatched, anchors: anchors };
+    }
+
     window.__avAudioStore = {
         EXT: EXT,
         STEP: STEP,
@@ -97,6 +351,16 @@
         pointKey: pointKey,
         quantize: quantize,
         fmtSec: fmtSec,
-        mountChars: mountChars
+        mountChars: mountChars,
+        /* 阶段 1：段级标签 + 段锚点（F-04 / F-05 / F-06 / F-18） */
+        anchorsIndex: anchorsIndex,
+        secOf3: secOf3,
+        segCharRef: segCharRef,
+        upsertSegCharRef: upsertSegCharRef,
+        removeSegCharRef: removeSegCharRef,
+        migrateCharRefs: migrateCharRefs,
+        clearLabelsOnSplit: clearLabelsOnSplit,
+        dropLabelsOnMerge: dropLabelsOnMerge,
+        anchorsFromCsv: anchorsFromCsv
     };
 })();

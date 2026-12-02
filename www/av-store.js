@@ -388,6 +388,28 @@
                 return true;
             });
         });
+        /* 阶段 1 / F-18：音频节点带上段锚点（start_seconds + duration）。
+         * 这是 PC 侧 audio_marks_remap.py 重挂标记的唯一定位依据，
+         * 缺了它脚本只能退回「旧清单反查」，而重建后旧清单本身就不一定还在。
+         * 视频节点不加这两个字段——视频用 at_frame 定位，多写反而让下游多一条判据要维护。 */
+        if (meta.mode === 'audio') {
+            var ax = AS.anchorsIndex(meta, marks);
+            /* 注意键不一致：anchorsIndex 按段 label（auto-N / 数字）建索引，
+             * 而导出节点的 target 是「去扩展名的文件名」。段 label 在音频里常常
+             * 退化成 auto-N（seg001_vocals.wav 末尾是 vocals，parseSeq 拿不到数字），
+             * 所以必须先把 label 换算成 target，否则锚点一个都挂不上。 */
+            var axByTarget = {};
+            (files || []).forEach(function (f) {
+                var a = ax[f.label];
+                if (a) axByTarget[f.name.replace(/\.[^.]+$/, '')] = a;
+            });
+            order.forEach(function (node) {
+                var a = axByTarget[node.target];
+                if (!a || a.start_seconds == null) return;
+                node.start_seconds = a.start_seconds;
+                if (a.duration != null) node.duration = a.duration;
+            });
+        }
         var seqOf = function (name) {
             var f = (files || []).filter(function (x) { return x.name.replace(/\.[^.]+$/, '') === name; })[0];
             return f ? (f.seq != null ? f.seq : -1) : -1;
@@ -632,6 +654,15 @@
         sigUsable: sigUsable,
         sigEqual: sigEqual,
         checkExternalRebuild: checkExternalRebuild,
-        stampSegSig: stampSegSig
+        stampSegSig: stampSegSig,
+        /* 阶段 1：音频段级标签（转发 av-audio-store.js，视频侧不受影响） */
+        segCharRef: function (marks, seg) { return AS.segCharRef(marks, seg); },
+        upsertSegCharRef: function (marks, seg, chars, anchor) { return AS.upsertSegCharRef(marks, seg, chars, anchor); },
+        removeSegCharRef: function (marks, seg) { return AS.removeSegCharRef(marks, seg); },
+        migrateCharRefs: function (marks) { return AS.migrateCharRefs(marks); },
+        clearLabelsOnSplit: function (marks, seg) { return AS.clearLabelsOnSplit(marks, seg); },
+        dropLabelsOnMerge: function (marks, seg) { return AS.dropLabelsOnMerge(marks, seg); },
+        anchorsFromCsv: function (text, files) { return AS.anchorsFromCsv(text, files); },
+        anchorsIndex: function (meta, marks) { return AS.anchorsIndex(meta, marks); }
     };
 })();
