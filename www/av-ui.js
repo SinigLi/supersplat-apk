@@ -754,7 +754,7 @@ function build() {
     }
 
     function updatePlayBtn() {
-        var playing = (S.meta && S.meta.mode === 'audio') ? AP.playing : !videoEl.paused;
+        var playing = (S.meta && S.meta.mode === 'audio') ? apPlaying() : !videoEl.paused;
         if (btnPlay) btnPlay.textContent = playing ? '⏸' : '▶';
     }
 
@@ -762,11 +762,11 @@ function build() {
         if (!S.files.length || S.cur < 0) { toast('先加载文件夹并选择片段'); return; }
         // v46：音频走 WebAudio 引擎（<video> 对 WAV 解码不可靠）
         if (S.meta.mode === 'audio') {
-            if (AP.playing) {
+            if (apPlaying()) {
                 apPause();
             } else {
                 var fa = S.files[S.cur];
-                if (!AP.buf && fa) {
+                if (!apHasBuf() && fa) {
                     if (vizCache[fa.name]) apLoad(fa.name);
                     else { toast('音频还在分析，稍等一下再点播放'); return; }
                 }
@@ -1485,102 +1485,44 @@ function hasMerge(seg) {
             });
     }
 
-    /* ===== v46：音频播放引擎（WebAudio） =====
-     * 为什么不用 <video>：实测部分 WebView/解码栈对 WAV 直接报 MEDIA_ERR_SRC_NOT_SUPPORTED，
-     * 而音频工作台必须保证「能听 + 能精确定位」。音频模式统一走 decodeAudioData 后的
-     * AudioBufferSourceNode，时间完全由我们掌控，同时天然支持任意采样率。 */
-    var AP = { ctx: null, src: null, buf: null, playing: false, startedAt: 0, offset: 0, dur: 0, name: null };
+    /* ===== v46/v76：音频播放引擎已迁至 av-audio-ui.js（F-01） =====
+     * 为什么保留这层同名转发而不是全局改调用点：AP 状态在 audio 模式下被
+     * 读写了 40+ 处，逐个替换漏一处就是运行时 undefined —— 真机上表现为
+     * 白屏而非报错。这里调用点一个不动，只把实现搬走。
+     *
+     * 注入的三样东西是引擎对 UI 的唯一依赖：取解码结果、刷进度、刷播放头。 */
 
-    function apCtx() {
-        if (!AP.ctx) {
-            var AC = window.AudioContext || window.webkitAudioContext;
-            if (!AC) return null;
-            AP.ctx = new AC();
-        }
-        if (AP.ctx.state === 'suspended') { try { AP.ctx.resume(); } catch (e) { } }
-        return AP.ctx;
+    var AU = window.__avAudioUi;
+
+    function bindAudioEngine() {
+        AU.configure({
+            getViz: function (name) { return vizCache[name]; },
+            onPos: function () { renderPos(); },
+            onPlayBtn: function () { updatePlayBtn(); },
+            onVizHead: function () { drawVizHead(); },
+            log: function (m) { dlog(m); }
+        });
     }
 
-    function apStop() {
-        if (AP.src) {
-            try { AP.src.onended = null; AP.src.stop(); } catch (e) { }
-            try { AP.src.disconnect(); } catch (e) { }
-            AP.src = null;
-        }
-        AP.playing = false;
-    }
-
-    function apLoad(name) {
-        var c = vizCache[name];
-        if (!c || AP.name === name) return !!c;
-        apStop();
-        var ctx = apCtx();
-        if (!ctx) return false;
-        try {
-            var buf = ctx.createBuffer(1, c.mono.length, c.sr);
-            buf.copyToChannel(c.mono, 0);
-            AP.buf = buf;
-            AP.name = name;
-            AP.dur = buf.duration;
-            AP.offset = 0;
-            return true;
-        } catch (e) { dlog('apLoad ERR ' + (e && e.message || e)); return false; }
-    }
+    /* 转发层：签名与旧的 apXxx 完全一致，内部状态由 av-audio-ui.js 持有 */
+    function apStop() { AU.stop(); }
+    function apLoad(name) { return AU.load(name); }
+    function apPlay() { return AU.play(); }
+    function apPause() { AU.pause(); }
+    function apSeek(t) { AU.seek(t); }
+    function startApTicker() { /* ticker 已随引擎搬走，播放时自动启 */ }
 
     function apTime() {
+        /* 视频模式下这个函数也会被 curTime 调到，必须保留 videoEl 分支 */
         if (S.meta.mode !== 'audio') return videoEl.currentTime || 0;
-        if (AP.playing && AP.ctx) {
-            var tt = AP.offset + (AP.ctx.currentTime - AP.startedAt);
-            return Math.min(tt, AP.dur || tt);
-        }
-        return AP.offset;
+        return AU.time();
     }
 
-    function apPlay() {
-        if (!AP.buf) return false;
-        if (AP.playing) return true;
-        var ctx = apCtx();
-        if (!ctx) return false;
-        if (AP.offset >= (AP.dur || 0) - 1e-3) AP.offset = 0;
-        var src = ctx.createBufferSource();
-        src.buffer = AP.buf;
-        src.connect(ctx.destination);
-        src.onended = function () {
-            if (AP.src === src) { AP.offset = 0; AP.playing = false; AP.src = null; renderPos(); updatePlayBtn(); }
-        };
-        try { src.start(0, AP.offset); } catch (e) { return false; }
-        AP.src = src;
-        AP.startedAt = ctx.currentTime;
-        AP.playing = true;
-        startApTicker();
-        return true;
-    }
+    /* 旧的 AP 引用点（updatePlayBtn / curDur / playCurrent）改成读引擎 */
+    function apPlaying() { return AU.isPlaying(); }
+    function apHasBuf() { return AU.hasBuffer(); }
+    function apUnload() { AU.unload(); }
 
-    function apPause() {
-        if (!AP.playing) return;
-        AP.offset = apTime();
-        apStop();
-        updatePlayBtn();
-    }
-
-    function apSeek(t) {
-        t = Math.max(0, Math.min(t, AP.dur || 0));
-        var was = AP.playing;
-        if (was) { apStop(); AP.offset = t; apPlay(); }
-        else AP.offset = t;
-        renderPos();
-    }
-
-    var apTicker = null;
-    function startApTicker() {
-        if (apTicker) return;
-        apTicker = setInterval(function () {
-            if (S.meta.mode !== 'audio') { clearInterval(apTicker); apTicker = null; return; }
-            if (!AP.playing) { clearInterval(apTicker); apTicker = null; return; }
-            renderPos();
-            drawVizHead();
-        }, 100);
-    }
 
     /* 统一的时间读写（音频走 AP，视频走 <video>） */
     function curTime() {
@@ -1662,7 +1604,8 @@ function hasMerge(seg) {
      * （Android WebView / 部分解码栈拿不到音频容器时长，而我们已经解码过整段音频） */
     function curDur() {
         if (S.meta && S.meta.mode === 'audio') {
-            if (AP.dur > 0) return AP.dur;
+            var d = AU.duration(null);
+            if (d > 0) return d;
             var f0 = S.files[S.cur];
             var c0 = f0 && vizCache[f0.name];
             if (c0 && c0.dur > 0) return c0.dur;
@@ -1681,8 +1624,7 @@ function hasMerge(seg) {
         var isA = S.meta.mode === 'audio';
         if (isA) {
             // 音频：停掉上一段，重置引擎；<video> 完全不参与
-            apStop();
-            AP.buf = null; AP.name = null; AP.offset = 0; AP.dur = 0;
+            apUnload();
             try { videoEl.pause(); videoEl.removeAttribute('src'); videoEl.load(); } catch (e) { }
             setTime(0);
         } else {
@@ -2786,6 +2728,7 @@ function hasMerge(seg) {
             dlog('open(' + projectName + ') meta=' + (L.loadMeta(projectName) ? 'ok' : 'new') +
                 ' folderUri=' + !!(L.loadMeta(projectName) && L.loadMeta(projectName).folderUri));
             build();
+            bindAudioEngine();   // F-01：把 vizCache/渲染回调注入音频引擎
             S.project = projectName;
             S.meta = L.loadMeta(projectName) || L.emptyMeta(projectName, 'video');
             S.marks = L.loadMarks(projectName);
