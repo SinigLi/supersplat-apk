@@ -365,6 +365,155 @@
         return { ok: true, rows: rows, bad: bad, unmatched: unmatched, anchors: anchors };
     }
 
+    /* ================= 阶段 2：说话人自动绑定（F-10） =================
+     *
+     * 数据从哪来：CSV 的「说话人」列只写进 meta.segAnchors[seg].speaker，
+     * 不写进 marks —— 认清单为真源，marks 只存「谁被绑成了哪个角色卡」。
+     * 这样清单重新导入时说话人会跟着更新，不会和 marks 里的旧值打架。
+     *
+     * speakerMap 存哪：独立 localStorage 键 av-<工程>-spkmap，
+     * 形如 { 'spk1': { cardId, name, global_desc, prompt_extend }, ... }。
+     * 不放 meta 里是因为它是「映射关系」不是「工程属性」，
+     * 而且谎报风险不同：meta 丢了工程还能开，map 丢了大不了重绑。
+     */
+
+    var SPK_MAP_KEY = function (name) { return 'av-' + name + '-spkmap'; };
+
+    /**
+     * 列出本工程所有说话人 + 各自段数 + 已映射角色。
+     * 说话人取 anchors 的 speaker 字段（CSV 真源），marks 不参与。
+     * @returns Array<{speaker, count, segs:[label], card: object|null}>
+     */
+    function speakersIndex(anchors, map) {
+        var order = [], bySpk = {};
+        Object.keys(anchors || {}).forEach(function (label) {
+            var spk = String((anchors[label] || {}).speaker || '').trim();
+            /* 空说话人不进列表：没有名字就没法「绑定给谁」，硬塞一个「未命名」
+             * 分组反而会让老板以为漏了数据。段数在返回值外单独报。 */
+            if (!spk) return;
+            if (!bySpk[spk]) { bySpk[spk] = { speaker: spk, count: 0, segs: [] }; order.push(spk); }
+            bySpk[spk].count++;
+            bySpk[spk].segs.push(label);
+        });
+        /* 按说话人名自然序：spk2 要排在 spk10 前面，S01 同理 */
+        order.sort(naturalCmpLocal);
+        return order.map(function (spk) {
+            var it = bySpk[spk];
+            var card = (map && map[spk]) || null;
+            return { speaker: it.speaker, count: it.count, segs: it.segs, card: card };
+        });
+    }
+
+    function naturalCmpLocal(a, b) {
+        var re = /(\d+)|(\D+)/g;
+        var ax = String(a).match(re) || [], bx = String(b).match(re) || [];
+        for (var i = 0; i < Math.min(ax.length, bx.length); i++) {
+            var an = /^\d+$/.test(ax[i]), bn = /^\d+$/.test(bx[i]);
+            if (an && bn) {
+                var d = parseInt(ax[i], 10) - parseInt(bx[i], 10);
+                if (d) return d;
+            } else if (ax[i] !== bx[i]) {
+                return ax[i] < bx[i] ? -1 : 1;
+            }
+        }
+        return ax.length - bx.length;
+    }
+
+    /** 统计没有说话人的段数，给 UI 一句实话（不猜、不补） */
+    function unlabeledSpeakerCount(anchors) {
+        var n = 0;
+        Object.keys(anchors || {}).forEach(function (label) {
+            if (!String((anchors[label] || {}).speaker || '').trim()) n++;
+        });
+        return n;
+    }
+
+    /**
+     * 把一个说话人绑到角色卡：批量刷该说话人的所有段。
+     *
+     * 为什么逐段 upsert 而不是改 mark 数组：段可能还没打过标（没有 char_ref），
+     * 也可能已经有别的手动标注。前者要新建，后者要覆盖——同一件事，
+     * 交给 upsertSegCharRef 一条路走完，避免这里再长出一套写入口。
+     *
+     * text_new / regen 不碰：那是「这一段要说什么」，与「这一段是谁」无关。
+     * upsertSegCharRef 只改 chars 和锚点，正好。
+     *
+     * @returns {changed, created, replaced, skipped}
+     */
+    function applySpeaker(marks, anchors, segs, card) {
+        if (!card || !card.cardId) return { changed: 0, created: 0, replaced: 0, skipped: 0 };
+        var changed = 0, created = 0, replaced = 0, skipped = 0;
+        (segs || []).forEach(function (seg) {
+            var ax = (anchors || {})[seg];
+            if (!ax) { skipped++; return; }
+            var before = segCharRef(marks, seg);
+            var had = !!(before && before.chars && before.chars.length);
+            upsertSegCharRef(marks, seg, [{
+                cardId: card.cardId,
+                name: card.name || '',
+                global_desc: card.global_desc || '',
+                prompt_extend: card.prompt_extend || ''
+            }], { start_seconds: ax.start_seconds, duration: ax.duration });
+            if (had) replaced++; else created++;
+            changed++;
+        });
+        return { changed: changed, created: created, replaced: replaced, skipped: skipped };
+    }
+
+    /**
+     * 还原某说话人的段为「没有角色」。
+     *
+     * 只删自己绑上去的那些：判断依据是 char_ref 里的 cardId 等于映射里的 cardId，
+     * 且这一段只有这一个角色。别人手动加的、或多角色的段一律不动 ——
+     * 「还原」不是「清空」，把用户另外做的标注一起抹掉是另一类事故。
+     *
+     * @returns {restored, kept}
+     */
+    function restoreSpeaker(marks, anchors, segs, card) {
+        var restored = 0, kept = 0;
+        (segs || []).forEach(function (seg) {
+            var m = segCharRef(marks, seg);
+            if (!m || !m.chars || !m.chars.length) return;
+            var mine = m.chars.length === 1 && card && card.cardId &&
+                m.chars[0].cardId === card.cardId;
+            if (mine) {
+                removeSegCharRef(marks, seg);
+                restored++;
+            } else {
+                kept++;
+            }
+        });
+        return { restored: restored, kept: kept };
+    }
+
+    /** 哪些段已经被绑成「这个角色卡」（用于 UI 显示已应用状态，不依赖 map 的记忆） */
+    function segsBoundTo(marks, segs, cardId) {
+        var out = [];
+        (segs || []).forEach(function (seg) {
+            var m = segCharRef(marks, seg);
+            if (m && (m.chars || []).some(function (c) { return c.cardId === cardId; })) out.push(seg);
+        });
+        return out;
+    }
+
+    function loadSpeakerMap(name) {
+        try {
+            var raw = localStorage.getItem(SPK_MAP_KEY(name));
+            if (raw) {
+                var m = JSON.parse(raw);
+                if (m && typeof m === 'object' && !Array.isArray(m)) return m;
+            }
+        } catch (e) { /* 损坏当空 */ }
+        return {};
+    }
+
+    function saveSpeakerMap(name, map) {
+        try {
+            localStorage.setItem(SPK_MAP_KEY(name), JSON.stringify(map || {}));
+            return true;
+        } catch (e) { return false; }
+    }
+
     window.__avAudioStore = {
         EXT: EXT,
         STEP: STEP,
@@ -383,6 +532,14 @@
         migrateCharRefs: migrateCharRefs,
         clearLabelsOnSplit: clearLabelsOnSplit,
         dropLabelsOnMerge: dropLabelsOnMerge,
-        anchorsFromCsv: anchorsFromCsv
+        anchorsFromCsv: anchorsFromCsv,
+        /* 阶段 2：说话人自动绑定（F-10） */
+        speakersIndex: speakersIndex,
+        unlabeledSpeakerCount: unlabeledSpeakerCount,
+        applySpeaker: applySpeaker,
+        restoreSpeaker: restoreSpeaker,
+        segsBoundTo: segsBoundTo,
+        loadSpeakerMap: loadSpeakerMap,
+        saveSpeakerMap: saveSpeakerMap
     };
 })();

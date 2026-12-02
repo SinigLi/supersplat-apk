@@ -683,6 +683,17 @@
         clearLabelsOnSplit: function (marks, seg) { return AS.clearLabelsOnSplit(marks, seg); },
         dropLabelsOnMerge: function (marks, seg) { return AS.dropLabelsOnMerge(marks, seg); },
         anchorsFromCsv: function (text, files) { return AS.anchorsFromCsv(text, files); },
-        anchorsIndex: function (meta, marks) { return AS.anchorsIndex(meta, marks); }
+        anchorsIndex: function (meta, marks) { return AS.anchorsIndex(meta, marks); },
+        /* 阶段 2（F-10）：说话人自动绑定。这里必须逐个转发——
+         * UI 侧统一走 L（__avLogic），不直接碰 __avAudioStore；
+         * 漏转发就在弹层里变成 undefined，而且是在 S.meta 判断之后才炸，
+         * 点击看起来就是「没反应」，很难定位。 */
+        speakersIndex: function (anchors, map) { return AS.speakersIndex(anchors, map); },
+        unlabeledSpeakerCount: function (anchors) { return AS.unlabeledSpeakerCount(anchors); },
+        applySpeaker: function (marks, anchors, segs, card) { return AS.applySpeaker(marks, anchors, segs, card); },
+        restoreSpeaker: function (marks, anchors, segs, card) { return AS.restoreSpeaker(marks, anchors, segs, card); },
+        segsBoundTo: function (marks, segs, cardId) { return AS.segsBoundTo(marks, segs, cardId); },
+        loadSpeakerMap: function (name) { return AS.loadSpeakerMap(name); },
+        saveSpeakerMap: function (name, map) { return AS.saveSpeakerMap(name, map); }
     };
 })();

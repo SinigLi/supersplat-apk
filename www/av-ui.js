@@ -550,6 +550,10 @@ function build() {
             else toast('清单关联只用于音频工程');
         });
         topEl.appendChild(csvBtn);
+        /* 阶段 2（F-10）：说话人按钮不在这里建。
+         * build() 跑在 open() 里 S.meta 赋值之前，此刻 mode 还读不到——
+         * 第一版就是这么写的，结果视频工程切音频工程时按钮永远不出现。
+         * 改由 applyStageMode() 按当前 mode 动态挂/摘。 */
         page.appendChild(topEl);
 
         bodyEl = el('div', 'av-body');
@@ -1700,6 +1704,25 @@ function hasMerge(seg) {
     function applyStageMode() {
         if (!S.meta) return;
         if (S.meta.mode === 'audio') applyAudioStage(); else applyVideoStage();
+        syncSpeakerBtn();
+    }
+
+    /* 阶段 2（F-10）：说话人入口按模式挂/摘。
+     * 为什么不在 build() 里一次性建好：build() 早于 S.meta 赋值，读不到 mode；
+     * 而且同一个 page 在切换工程时会复用，静态按钮会残留到视频工程里。 */
+    var spkBtnEl = null;
+    function syncSpeakerBtn() {
+        var want = !!(S.meta && S.meta.mode === 'audio');
+        if (want && !spkBtnEl) {
+            var bar = topEl || document.querySelector('.av-top');
+            if (!bar) return;
+            spkBtnEl = el('button', 'av-top-btn', '👥 说话人');
+            spkBtnEl.addEventListener('click', openSpeakerSheet);
+            bar.appendChild(spkBtnEl);
+        } else if (!want && spkBtnEl) {
+            if (spkBtnEl.parentNode) spkBtnEl.parentNode.removeChild(spkBtnEl);
+            spkBtnEl = null;
+        }
     }
 
     /* ---- 音频舞台：时频图可见、视频层隐藏、白底深色字 ---- */
@@ -2418,7 +2441,175 @@ function hasMerge(seg) {
         /* v59k：视频页 🎭 = 纯选择器（选角色组使用），不进编辑 */
         openGroupPicker();
     }
-        /* v58：卡组选择弹层（列出全局卡组，点选切换） */
+        /* ================= 阶段 2：说话人自动绑定弹层（F-10） =================
+     *
+     * 三个设计判断，都是吃过亏之后定下的：
+     *
+     * 1) 从 anchors 取说话人，不从 marks 取。清单是真源；marks 里存的是
+     *    「谁被绑成了哪个卡」，两者职责不同，混起来就会出现「清单改了、
+     *    UI 还显示旧说话人」的鬼故事。
+     * 2) 应用前必须报「影响 N 段」再确认。批量改数据不问一声，等于把
+     *    用户的标注当一次性消耗品。
+     * 3) 「还原」只删自己绑上去的单角色段，多角色段一律不动 ——
+     *    还原不是清空，把别的标注一起抹掉是另一类事故。
+     */
+    function openSpeakerSheet() {
+        if (!S.meta || S.meta.mode !== 'audio') { toast('\u8bf4\u8bdd\u4eba\u7ed1\u5b9a\u53ea\u7528\u4e8e\u97f3\u9891\u5de5\u7a0b'); return; }
+        var anchors = S.meta.segAnchors || {};
+        if (!Object.keys(anchors).length) {
+            toast('\u8fd8\u6ca1\u6709\u5207\u5206\u6e05\u5355\u951a\u70b9\uff0c\u5148\u7528\u300c\U0001F4CB \u6e05\u5355\u300d\u5173\u8054\u4e00\u4e0b');
+            return;
+        }
+        var map = L.loadSpeakerMap(S.project);
+        var rows = L.speakersIndex(anchors, map);
+        var noSpk = L.unlabeledSpeakerCount(anchors);
+
+        var mask = el('div', 'cgm-sheet open');
+        mask.innerHTML =
+            '<div class="cgm-mask"></div>' +
+            '<div class="cgm-card">' +
+            '<div class="cgm-grab"></div>' +
+            '<div class="cgm-head"><div class="ttl">\u8bf4\u8bdd\u4eba\u7ed1\u5b9a</div><button class="cgm-x" data-close>\u2715</button></div>' +
+            '<div class="cgm-body"><div id="avsBody"></div></div>' +
+            '</div></div>';
+        document.body.appendChild(mask);
+        var closeMe = function () { if (mask.parentNode) mask.parentNode.removeChild(mask); renderList(); renderTicks(); };
+        mask.querySelector('.cgm-mask').addEventListener('click', closeMe);
+        mask.querySelector('[data-close]').addEventListener('click', closeMe);
+
+        var body = mask.querySelector('#avsBody');
+
+        if (!rows.length) {
+            body.appendChild(el('div', 'cgm-empty',
+                '\u6e05\u5355\u91cc\u4e00\u4e2a\u8bf4\u8bdd\u4eba\u90fd\u6ca1\u6709' +
+                (noSpk ? '\uff08' + noSpk + ' \u6bb5\u8bf4\u8bdd\u4eba\u4e3a\u7a7a\uff09' : '') +
+                '\u3002\u8bf7\u5148\u8dd1\u8bf4\u8bdd\u4eba\u805a\u7c7b\u628a\u300c\u8bf4\u8bdd\u4eba\u300d\u5217\u586b\u4e0a'));
+            return;
+        }
+
+        /* 取本工程使用的卡组角色列表，供下拉选择 */
+        var cards = (function () {
+            try {
+                if (window.CCG && S.meta.charGroupRef) {
+                    var g = window.CCG.get(S.meta.charGroupRef);
+                    if (g && g.data && g.data.cards) return g.data.cards;
+                }
+                return (L.loadChars(S.project) || {}).cards || [];
+            } catch (e) { return []; }
+        })();
+
+        if (!cards.length) {
+            body.appendChild(el('div', 'cgm-empty', '\u672c\u5de5\u7a0b\u8fd8\u6ca1\u6709\u89d2\u8272\u5361\u3002\u5148\u7528 \U0001F3AD \u9009\u4e00\u4e2a\u89d2\u8272\u5e93'));
+            return;
+        }
+
+        var head = el('div');
+        head.style.cssText = 'font-size:12px;color:#9aa4b6;padding:2px 2px 10px;line-height:1.5';
+        head.innerHTML = '\u5171 <b>' + rows.length + '</b> \u4e2a\u8bf4\u8bdd\u4eba' +
+            (noSpk ? '\uff0c\u53e6\u6709 <b>' + noSpk + '</b> \u6bb5\u8bf4\u8bdd\u4eba\u4e3a\u7a7a\uff08\u8fd9\u4e9b\u6bb5\u4e0d\u4f1a\u88ab\u6279\u91cf\u7ed1\u5b9a\uff09' : '');
+        body.appendChild(head);
+
+        rows.forEach(function (it) {
+            var row = el('div');
+            row.style.cssText = 'border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px;margin-bottom:10px';
+
+            var top = el('div');
+            top.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px';
+            var nameEl = el('div', null, it.speaker);
+            nameEl.style.cssText = 'font-size:13px;color:#e6ebf2;font-weight:600';
+            top.appendChild(nameEl);
+            var cnt = el('div', null, it.count + ' \u6bb5');
+            cnt.style.cssText = 'font-size:11px;color:#7d8698';
+            top.appendChild(cnt);
+            row.appendChild(top);
+
+            var sel = document.createElement('select');
+            sel.style.cssText = 'width:100%;box-sizing:border-box;margin-top:8px;background:rgba(255,255,255,.07);' +
+                'color:#e6ebf2;border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:8px;font-size:12px';
+            var opt0 = document.createElement('option');
+            opt0.value = '';
+            opt0.textContent = '\u2014 \u672a\u7ed1\u5b9a \u2014';
+            sel.appendChild(opt0);
+            cards.forEach(function (c) {
+                var o = document.createElement('option');
+                o.value = c.id;
+                o.textContent = c.name || c.id;
+                if (it.card && it.card.cardId === c.id) o.selected = true;
+                sel.appendChild(o);
+            });
+            row.appendChild(sel);
+
+            var btnRow = el('div');
+            btnRow.style.cssText = 'display:flex;gap:8px;margin-top:8px';
+            var applyB = el('button', 'av-top-btn av-primary', '\u5e94\u7528');
+            applyB.style.flex = '1';
+            var restoreB = el('button', 'av-top-btn', '\u8fd8\u539f');
+            restoreB.style.flex = '1';
+
+            applyB.addEventListener('click', function () {
+                var cid = sel.value;
+                if (!cid) { toast('\u5148\u9009\u4e00\u4e2a\u89d2\u8272'); return; }
+                var card = null;
+                cards.forEach(function (c) { if (c.id === cid) card = c; });
+                if (!card) { toast('\u89d2\u8272\u5361\u5df2\u4e0d\u5b58\u5728\uff0c\u8bf7\u91cd\u65b0\u9009'); return; }
+                doApplySpeaker(it, card, sel, closeMe);
+            });
+            restoreB.addEventListener('click', function () {
+                if (!it.card) { toast('\u8fd9\u4e2a\u8bf4\u8bdd\u4eba\u8fd8\u6ca1\u7ed1\u5b9a\u8fc7'); return; }
+                doRestoreSpeaker(it, closeMe);
+            });
+
+            btnRow.appendChild(applyB);
+            btnRow.appendChild(restoreB);
+            row.appendChild(btnRow);
+
+            if (it.card) {
+                var st = el('div', null, '\u5f53\u524d\u5df2\u7ed1\uff1a' + (it.card.name || it.card.cardId));
+                st.style.cssText = 'font-size:11px;color:#9d8fff;margin-top:6px';
+                row.appendChild(st);
+            }
+            body.appendChild(row);
+        });
+    }
+
+    function doApplySpeaker(it, card, sel, closeMe) {
+        var n = it.count;
+        if (!confirm('\u5c06\u628a \u300c' + it.speaker + '\u300d\u7684 ' + n + ' \u6bb5\u5168\u90e8\u6807\u4e3a\n\u300c' + (card.name || card.cardId) + '\u300d\n\n\u5df2\u6709\u6807\u6ce8\u7684\u6bb5\u4f1a\u88ab\u8986\u76d6\uff0c\u786e\u8ba4\uff1f')) return;
+        var r = L.applySpeaker(S.marks, S.meta.segAnchors || {}, it.segs, {
+            cardId: card.id, name: card.name,
+            global_desc: card.global_desc || card.orig_char_desc || '',
+            prompt_extend: card.prompt_extend || ''
+        });
+        var map = L.loadSpeakerMap(S.project);
+        map[it.speaker] = {
+            cardId: card.id, name: card.name || '',
+            global_desc: card.global_desc || card.orig_char_desc || '',
+            prompt_extend: card.prompt_extend || ''
+        };
+        L.saveSpeakerMap(S.project, map);
+        saveAll(false);
+        renderList(); renderTicks();
+        dlog('speaker bind ' + it.speaker + ' -> ' + card.name + ' changed=' + r.changed +
+            ' created=' + r.created + ' replaced=' + r.replaced + ' skipped=' + r.skipped);
+        toast('\u5df2\u7ed1\u5b9a ' + it.speaker + ' \u2192 ' + (card.name || card.id) +
+            '\uff08\u65b0\u5efa ' + r.created + '\uff0c\u8986\u76d6 ' + r.replaced + '\uff09');
+        closeMe();
+    }
+
+    function doRestoreSpeaker(it, closeMe) {
+        var r = L.restoreSpeaker(S.marks, S.meta.segAnchors || {}, it.segs, it.card);
+        var map = L.loadSpeakerMap(S.project);
+        delete map[it.speaker];
+        L.saveSpeakerMap(S.project, map);
+        saveAll(false);
+        renderList(); renderTicks();
+        dlog('speaker restore ' + it.speaker + ' restored=' + r.restored + ' kept=' + r.kept);
+        toast('\u5df2\u8fd8\u539f ' + r.restored + ' \u6bb5' +
+            (r.kept ? '\uff0c' + r.kept + ' \u6bb5\u56e0\u4e3a\u8fd8\u6709\u5176\u4ed6\u89d2\u8272\u672a\u52a8' : ''));
+        closeMe();
+    }
+
+    /* v58：卡组选择弹层（列出全局卡组，点选切换） */
     function openGroupPicker() {
         /* v59 r3：选库 sheet——列出全局卡组，使用中标 ✓，点选切换（缺角色警告）。 */
         if (!window.CCG) { toast('卡组模块未加载', true); return; }
