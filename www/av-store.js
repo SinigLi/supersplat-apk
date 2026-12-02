@@ -114,7 +114,14 @@
 
     /* 目录条目 → 清单：只留媒体扩展名，自然排序（数字段按数值），分配序号 */
     var VIDEO_EXT = ['mp4', 'webm', 'mkv', 'mov', 'm4v'];
-    var AUDIO_EXT = ['wav', 'mp3', 'flac', 'm4a', 'ogg', 'aac'];
+    /* 音频扩展名的唯一权威定义在 av-audio-store.js（AS.EXT）。
+     * 以前这里复制了一份，改一处漏一处就是「看起来分开了、其实还是重复的」，
+     * QA 2026-12-02 点名要求收掉。这里只引用，不再自己列一遍。 */
+    /* 单一权威仍在 av-audio-store.js（AS.EXT），这里只做取用。
+     * 但**不能硬依赖**：AS 没加载时如果直接 AS.EXT 会 TypeError，
+     * 整个 av-store 连解析都过不去——一个模块的缺失不该让共享层全瘫。
+     * 所以带回退字面量，且顺序与 AS.EXT 一致。 */
+    var AUDIO_EXT = (AS && AS.EXT) ? AS.EXT : ['wav', 'mp3', 'flac', 'm4a', 'ogg', 'aac'];
 
     function mediaFilter(mode) {
         var exts = mode === 'audio' ? AUDIO_EXT : VIDEO_EXT;
@@ -466,6 +473,10 @@
 
     var SEG_TOL = 0.02;
 
+    /* 浮点比较余量：0.02 = 0.020000000000000018 这种误差必须吸收掉，
+     * 否则「恰好等于容差」会被判成超差（QA 实测 3.000→3.020 误报 rebuilt）。 */
+    var TOL_EPS = 1e-9;
+
     /**
      * 当前文件的段指纹（只看起点秒，3 位小数）。
      * @param {Array} files buildFileList 的结果
@@ -478,15 +489,39 @@
         }).join(',');
     }
 
-    /** 两条指纹是否等价（数量相同 + 每段起点秒在容差内） */
+    /**
+     * 指纹是否可用（能拿来做判定）。
+     *
+     * 为什么需要这层：音频段的起点秒要等 F-18 把 start_seconds 写进 marks 才有；
+     * 在那之前每个段都是 '?'。旧实现把 '?' 当「相等」跳过，于是
+     * 「段数不变、起点整体平移」这种 F-19 专门要抓的场景会永远判 same 而不报警——
+     * 看着有功能，实际是个哑弹（QA 2026-12-02 实测 28 段工程 0/73 有这个字段）。
+     *
+     * 现在把「拿不到数据」和「数据一致」严格分开：拿不到就明确说无法判定，
+     * 不写指纹、不静默通过。
+     */
+    function sigUsable(sig) {
+        if (!sig) return false;
+        var parts = String(sig).split(',');
+        if (!parts.length) return false;
+        for (var i = 0; i < parts.length; i++) {
+            var p = String(parts[i]).trim();
+            if (p === '' || p === '?' || p === 'NaN') return false;
+            if (!isFinite(parseFloat(p))) return false;
+        }
+        return true;
+    }
+
+    /** 两条指纹是否等价（数量相同 + 每段起点秒在容差内）。任一不可用即不相等。 */
     function sigEqual(a, b, tol) {
-        if (!a || !b) return false;
+        if (!sigUsable(a) || !sigUsable(b)) return false;
         tol = tol == null ? SEG_TOL : tol;
         var A = String(a).split(','), B = String(b).split(',');
         if (A.length !== B.length || !A.length) return false;
         for (var i = 0; i < A.length; i++) {
-            if (A[i] === '?' || B[i] === '?') continue;
-            if (Math.abs(parseFloat(A[i]) - parseFloat(B[i])) > tol) return false;
+            /* <= tol 算命中，与 PC 侧 audio_marks_remap 的判法对齐；
+             * 加 TOL_EPS 吸收浮点误差 */
+            if (Math.abs(parseFloat(A[i]) - parseFloat(B[i])) > tol + TOL_EPS) return false;
         }
         return true;
     }
@@ -495,14 +530,33 @@
      * 比对工程记录的指纹与当前清单指纹，返回处置建议。
      * @returns {{ok:boolean, kind:string, msg:string, detail?:object}}
      *   ok=true  指纹一致（或工程从未记录指纹，属首次加载，不报）
-     *   kind: 'same' | 'first' | 'rebuilt' | 'count'
+     *   kind: 'same' | 'first' | 'rebuilt' | 'count' | 'unknown'
      */
     function checkExternalRebuild(meta, files, startOf) {
         var cur = segSignature(files, startOf);
+
+        /* 当前指纹拿不全（段起点秒缺失）→ 无法判定。
+         * 不能返回 same：same 会让调用方以为「一切正常」而静默，正是要避免的。
+         * 也不能返回 first：first 会触发写指纹，把一堆 '?' 存进去，以后更难救。 */
+        if (!sigUsable(cur)) {
+            return { ok: false, kind: 'unknown', cur: cur,
+                     msg: '无法比对段起点（本工程缺少起点秒，需先跑 PC 侧重映射脚本或等待 F-18）',
+                     reason: 'current_unusable' };
+        }
+
         if (!meta || !meta.segSig) {
             return { ok: true, kind: 'first', cur: cur,
                      msg: '首次加载，已记录段指纹' };
         }
+
+        /* 存下来的指纹本身是脏的（旧版本写进去的 '?'/NaN）→ 无法判定，
+         * 但这次有可用数据，允许重新 stamp 覆盖。 */
+        if (!sigUsable(meta.segSig)) {
+            return { ok: false, kind: 'unknown', cur: cur,
+                     msg: '工程内的旧段指纹不可用，已重新记录',
+                     reason: 'stored_unusable', restamp: true };
+        }
+
         var A = String(meta.segSig).split(','), B = String(cur).split(',');
         if (sigEqual(meta.segSig, cur)) {
             return { ok: true, kind: 'same', cur: cur, msg: '' };
@@ -515,8 +569,7 @@
         }
         var moved = 0;
         for (var i = 0; i < A.length; i++) {
-            if (A[i] === '?' || B[i] === '?') continue;
-            if (Math.abs(parseFloat(A[i]) - parseFloat(B[i])) > SEG_TOL) moved++;
+            if (Math.abs(parseFloat(A[i]) - parseFloat(B[i])) > SEG_TOL + TOL_EPS) moved++;
         }
         return { ok: false, kind: 'rebuilt', cur: cur, was: A.length, now: B.length,
                  moved: moved,
@@ -524,11 +577,20 @@
                     + '标记可能错位' };
     }
 
-    /** 把当前指纹写回 meta（首次加载或用户确认对齐后调用） */
+    /**
+     * 把当前指纹写回 meta（首次加载或用户确认对齐后调用）。
+     * 指纹不可用时不写——宁可不记，也不要存一堆 '?' 进去冒充「已记录」。
+     */
     function stampSegSig(meta, files, startOf) {
         if (!meta) return meta;
-        meta.segSig = segSignature(files, startOf);
+        var sig = segSignature(files, startOf);
+        if (!sigUsable(sig)) {
+            meta.segSigSkipped = 'unusable';
+            return meta;
+        }
+        meta.segSig = sig;
         meta.segSigAt = new Date().toISOString();
+        delete meta.segSigSkipped;
         return meta;
     }
 
@@ -567,6 +629,7 @@
         validateProjectName: validateProjectName,
         SEG_TOL: SEG_TOL,
         segSignature: segSignature,
+        sigUsable: sigUsable,
         sigEqual: sigEqual,
         checkExternalRebuild: checkExternalRebuild,
         stampSegSig: stampSegSig

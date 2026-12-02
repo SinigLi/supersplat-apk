@@ -1312,6 +1312,22 @@ function hasMerge(seg) {
             dlog('checkRebuild ERR ' + (e && e.message || e));
             return;
         }
+        /* 无法判定（段起点秒取不到）：既不能当 same 静默，也不能当 first 写指纹。
+         * 音频段的 start_seconds 要等 F-18 才有；在那之前这里必须说实话，
+         * 否则「段数不变、起点整体平移」会永远被当成正常，F-19 等于没做。 */
+        if (r && r.kind === 'unknown') {
+            dlog('REBUILD-UNKNOWN ' + r.msg + ' cur=' + String(r.cur).slice(0, 60));
+            S.rebuildUnknown = true;
+            if (r.restamp) {
+                /* 旧指纹是脏的，但这次有可用数据 → 允许重新记录 */
+                L.stampSegSig(S.meta, S.files, startSecOf());
+                saveAll(false);
+                dlog('旧指纹不可用，已重新记录');
+                S.rebuildUnknown = false;
+                return;
+            }
+            return;   /* 不写指纹、不弹窗，等 F-18 把数据补齐 */
+        }
         if (!r || r.ok) {
             /* 首次加载 → 把指纹记下来，以后才能比 */
             if (r && r.kind === 'first') {
