@@ -1,12 +1,15 @@
-# 仓库内所有文本文件统一 LF 存储。
+# 本仓库的推送走 REST 管道（temp/push-repath.cjs），直接把工作区字节上传，
+# 不经过 git 的换行规范化。远端历史文件是 CRLF，REST 推的也是 CRLF。
 #
-# 背景（2026-12-02）：用一个 Python 脚本改 www/av-ui.js 时，脚本以文本模式写入，
-# Windows 下把全文件换行从 CRLF 改成了 LF（或反过来），导致一次 78 行的真实改动
-# 变成 5753 行的全文件重写，diff 完全没法审。
-# 约定 LF 存储后，工作区里是 CRLF 也不会污染提交差异。
-* text=auto eol=lf
+# 所以这里**不做换行转换**（-text），让本地 git 与远端 REST 完全一致。
+# 之前写 eol=lf 是错的方向：那会让本地 git 把 CRLF 规范化成 LF，
+# 而远端还是 CRLF，两边一碰就是全文件 diff。
+#
+# 真正要治的毛病是：用 Python/Node 以文本模式改写大文件时会整体翻转换行。
+# 那个要在脚本里解决（用 newline='' 或二进制模式），不是靠 git 属性。
+* -text
 
-# 二进制资源，别让 git 碰
+# 二进制资源，别让 git 当成文本 diff
 *.apk binary
 *.jar binary
 *.png binary
@@ -25,7 +28,3 @@
 *.ttf binary
 *.woff binary
 *.woff2 binary
-
-# 生成物 / 依赖不参与换行处理与 diff
-*.min.js -text
-*.min.mjs -text
