@@ -129,9 +129,7 @@ try {
         }
         var card = document.querySelector('.cgm-sheet.open .cgm-card');
         if (!card) return JSON.stringify(diag);
-        var rows = [].slice.call(card.querySelectorAll('.cgm-body > div > div')).filter(function(d){
-            return d.querySelector('select');
-        });
+        var rows = [].slice.call(card.querySelectorAll('.cgm-body .avs-row'));
         var names = rows.map(function(r){ return r.querySelector('div').textContent; });
         var opts = rows.length ? rows[0].querySelectorAll('select option').length : 0;
         diag.rows = rows.length; diag.names = names; diag.opts = opts;
@@ -148,7 +146,7 @@ try {
         var out = {};
         var origConfirm = window.confirm;
         window.confirm = function(m){ out.prompt = m; return true; };
-        var rows = [].slice.call(document.querySelectorAll('.cgm-sheet.open .cgm-card .cgm-body > div > div')).filter(function(d){ return d.querySelector('select'); });
+        var rows = [].slice.call(document.querySelectorAll('.cgm-sheet.open .avs-row'));
         var row = rows.filter(function(r){ return /spk1/.test(r.textContent); })[0];
         if (!row) { window.confirm = origConfirm; return 'NOROW'; }
         var sel = row.querySelector('select');
@@ -197,7 +195,7 @@ try {
         var hit = btns.filter(function(b){ return /说话人/.test(b.textContent); })[0];
         hit.click();
         await new Promise(function(r){ setTimeout(r, 350); });
-        var rows = [].slice.call(document.querySelectorAll('.cgm-sheet.open .cgm-card .cgm-body > div > div')).filter(function(d){ return d.querySelector('select'); });
+        var rows = [].slice.call(document.querySelectorAll('.cgm-sheet.open .avs-row'));
         var row = rows.filter(function(r){ return /spk1/.test(r.textContent); })[0];
         if (!row) return 'NOROW';
         var bs = [].slice.call(row.querySelectorAll('button'));
@@ -240,7 +238,7 @@ try {
         var hit = btns.filter(function(b){ return /说话人/.test(b.textContent); })[0];
         hit.click();
         await new Promise(function(r){ setTimeout(r, 400); });
-        var rows = [].slice.call(document.querySelectorAll('.cgm-sheet.open .cgm-card .cgm-body > div > div')).filter(function(d){ return d.querySelector('select'); });
+        var rows = [].slice.call(document.querySelectorAll('.cgm-sheet.open .avs-row'));
         var row = rows.filter(function(r){ return /spk1/.test(r.textContent); })[0];
         var txt = row ? row.textContent : '';
         var BOUND_HDR = '\\u5f53\\u524d\\u5df2\\u7ed1';
@@ -282,7 +280,7 @@ try {
         var hit = btns.filter(function(b){ return /说话人/.test(b.textContent); })[0];
         hit.click();
         await new Promise(function(r){ setTimeout(r, 400); });
-        var rows = [].slice.call(document.querySelectorAll('.cgm-sheet.open .cgm-card .cgm-body > div > div')).filter(function(d){ return d.querySelector('select'); });
+        var rows = [].slice.call(document.querySelectorAll('.cgm-sheet.open .avs-row'));
         var row = rows.filter(function(r){ return /spk1/.test(r.textContent); })[0];
         if (!row) { window.confirm = orig; return 'NOROW'; }
         var sel = row.querySelector('select'); sel.value = 'card-A';

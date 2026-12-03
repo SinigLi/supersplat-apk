@@ -37,6 +37,9 @@ try {
       try {
         var L = window.__avLogic, AV = window.__av;
         /* 建一套有 3 个角色的全局卡组（用正确 schema） */
+        /* 先清干净：user-data-dir 持久化，重跑会撞上「同名卡组已存在」——
+         * CCG.create 对重名直接返 null，测试会在自己的准备段就崩。 */
+        try { localStorage.removeItem('moyutai-cardgroups-v1'); } catch (eC) { }
         var g = window.CCG.create('我的角色库');
         var ok = window.CCG.saveData(g.id, { schema:'moyutai.charcards.v2', cards: [
           { id:'c1', name:'小圆' }, { id:'c2', name:'晓美焰' }, { id:'c3', name:'巴麻美' }
@@ -61,7 +64,10 @@ try {
         await new Promise(function(r){ setTimeout(r, 500); });
         var sheet = document.querySelector('.cgm-sheet.open');
         var body = sheet && sheet.querySelector('#avsBody');
-        var sels = body ? body.querySelectorAll('select') : [];
+        /* 2026-12-03：弹层顶部新增了「角色卡组」选择框，
+         * 按 select 总数会把卡组框也算成说话人。只统计 #avsRows 里的。 */
+        var rowsBox = body && body.querySelector('#avsRows');
+        var sels = rowsBox ? rowsBox.querySelectorAll('select') : [];
         var opts = [];
         if (sels.length) {
           var o0 = sels[0].querySelectorAll('option');
@@ -86,7 +92,7 @@ try {
     check('打开前工程未关联', !!(R && !R.refBefore));
     check('打开弹层后自动关联了卡组', !!(R && R.refAfter), String(R && R.refAfter));
     check('弹层出现 3 个说话人下拉', !!(R && R.selectCount === 3), String(R && R.selectCount));
-    check('下拉里能看到角色名', !!(R && R.options.some(function(o){ return /小圆/.test(o); })), JSON.stringify(R && R.options));
+    check('下拉里能看到角色名', !!(R && R.options.some(function(o){ return o.indexOf('小圆') >= 0; })), JSON.stringify(R && R.options));
     check('不再说「还没有角色卡」', !!(R && R.saysNoCards === false), String(R && R.saysNoCards));
 
 } catch (err) {

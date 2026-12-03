@@ -2546,8 +2546,89 @@ function hasMerge(seg) {
 
         var body = mask.querySelector('#avsBody');
 
+        /* 2026-12-03 \u8001\u677f\u8981\u6c42\uff1a\u8bf4\u8bdd\u4eba\u5f39\u7a97\u9876\u90e8\u52a0\u300c\u9009\u62e9\u89d2\u8272\u5361\u7ec4\u300d\uff0c
+         * \u5148\u9009\u5361\u7ec4\u518d\u7ed1\u8bf4\u8bdd\u4eba\u3002\u56e0\u4e3a\u5361\u7ec4\u662f\u6574\u5c40\u7684\u3001\u5de5\u7a0b\u53ef\u80fd\u6ca1\u5173\u8054\uff0c
+         * \u5728\u8fd9\u91cc\u9009\u6bd4\u8ba9\u8001\u677f\u53bb\u300c\ud83c\udfad \u89d2\u8272\u5361\u300d\u91cc\u7ed5\u4e00\u5708\u76f4\u63a5\u3002 */
+        var grpBar = el('div');
+        grpBar.style.cssText = 'margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,.1)';
+        body.appendChild(grpBar);
+
+        function paintGroupBar() {
+            grpBar.innerHTML = '';
+            var groups = [];
+            try { groups = (window.CCG && window.CCG.list) ? window.CCG.list() : []; } catch (e0) { groups = []; }
+            var curRef = S.meta && S.meta.charGroupRef;
+            /* \u5f53\u524d\u5b9e\u9645\u751f\u6548\u7684\u7ec4\uff08\u542b\u81ea\u52a8\u56de\u9000\uff09\uff0c\u7528\u4e8e\u4e0b\u62c9\u56de\u663e */
+            var eff = null;
+            try {
+                var eg = resolveCardGroup();
+                if (eg) {
+                    groups.forEach(function (x) { if (x.data === eg) eff = x.id; });
+                }
+            } catch (e1) { }
+
+            var lab = el('div', null, '\u89d2\u8272\u5361\u7ec4');
+            lab.style.cssText = 'font-size:11px;color:#8b97ad;margin-bottom:6px';
+            grpBar.appendChild(lab);
+
+            var row = el('div');
+            row.style.cssText = 'display:flex;gap:8px;align-items:center';
+
+            var sel = document.createElement('select');
+            sel.style.cssText = 'flex:1;box-sizing:border-box;background:rgba(255,255,255,.07);' +
+                'color:#e6ebf2;border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:8px;font-size:12px';
+
+            if (!groups.length) {
+                var o0 = document.createElement('option');
+                o0.value = '';
+                o0.textContent = '\uff08\u8fd8\u6ca1\u6709\u4efb\u4f55\u5361\u7ec4\uff09';
+                sel.appendChild(o0);
+                sel.disabled = true;
+            } else {
+                groups.forEach(function (g) {
+                    var o = document.createElement('option');
+                    o.value = g.id;
+                    var n = (g.data && g.data.cards) ? g.data.cards.length : 0;
+                    o.textContent = (g.name || g.id) + '\uff08' + n + ' \u4e2a\u89d2\u8272\uff09';
+                    if (g.id === (curRef || eff)) o.selected = true;
+                    sel.appendChild(o);
+                });
+            }
+            row.appendChild(sel);
+
+            var useB = el('button', 'av-top-btn av-primary', '\u7528\u8fd9\u5957');
+            useB.style.flex = '0 0 auto';
+            useB.addEventListener('click', function () {
+                var gid = sel.value;
+                if (!gid) return;
+                if (gid === (S.meta && S.meta.charGroupRef)) { toast('\u5df2\u662f\u5f53\u524d\u5361\u7ec4'); return; }
+                S.meta.charGroupRef = gid;
+                try { L.saveMeta(S.meta); } catch (e2) { }
+                dlog('speaker sheet \u5207\u5361\u7ec4 -> ' + gid);
+                toast('\u5df2\u5207\u6362\u5361\u7ec4\uff1a' + (window.CCG.nameOf(gid) || ''));
+                renderSheetBody();
+            });
+            row.appendChild(useB);
+            grpBar.appendChild(row);
+
+            var hint = el('div', null, '\u5148\u9009\u5361\u7ec4\uff0c\u518d\u7ed9\u4e0b\u9762\u7684\u8bf4\u8bdd\u4eba\u9009\u89d2\u8272');
+            hint.style.cssText = 'font-size:10.5px;color:#6b7688;margin-top:6px';
+            if (groups.length) grpBar.appendChild(hint);
+        }
+
+        function renderSheetBody() {
+          /* \u6bcf\u6b21\u91cd\u7ed8\u90fd\u4ece\u5f53\u524d\u5361\u7ec4\u91cd\u53d6\u89d2\u8272\u2014\u2014\u5f39\u5c42\u91cc\u5207\u4e86\u5361\u7ec4\u8981\u7acb\u523b\u751f\u6548 */
+          paintGroupBar();
+          var holder = mask.querySelector('#avsRows');
+          if (!holder) {
+              holder = el('div');
+              holder.id = 'avsRows';
+              body.appendChild(holder);
+          }
+          holder.innerHTML = '';
+
         if (!rows.length) {
-            body.appendChild(el('div', 'cgm-empty',
+            holder.appendChild(el('div', 'cgm-empty',
                 '\u6e05\u5355\u91cc\u4e00\u4e2a\u8bf4\u8bdd\u4eba\u90fd\u6ca1\u6709' +
                 (noSpk ? '\uff08' + noSpk + ' \u6bb5\u8bf4\u8bdd\u4eba\u4e3a\u7a7a\uff09' : '') +
                 '\u3002\u8bf7\u5148\u8dd1\u8bf4\u8bdd\u4eba\u805a\u7c7b\u628a\u300c\u8bf4\u8bdd\u4eba\u300d\u5217\u586b\u4e0a'));
@@ -2560,13 +2641,29 @@ function hasMerge(seg) {
         if (!cards.length) {
             /* 空态必须说清「你有没有卡组」，而不只是一句「没卡」。
              * 老板 2026-12-03：建过角色库，工程没关联，界面说「本工程还没有角色卡」。 */
-            var grpN = 0;
-            try { grpN = (window.CCG && window.CCG.list ? window.CCG.list().length : 0); } catch (e0) { }
+            var grpN = 0, anyCards = 0;
+            try {
+                var gs = (window.CCG && window.CCG.list) ? window.CCG.list() : [];
+                grpN = gs.length;
+                gs.forEach(function (g) { anyCards += ((g.data && g.data.cards) || []).length; });
+            } catch (e0) { }
             var msg = grpN > 0
-                ? ('\u4f60\u6709 ' + grpN + ' \u5957\u5361\u7ec4\uff0c\u4f46\u90fd\u662f\u7a7a\u7684\u3002\u5148\u7528 \uD83C\uDFAD \u5f80\u5361\u7ec4\u91cc\u6dfb\u52a0\u89d2\u8272')
-                : ('\u8fd8\u6ca1\u6709\u4efb\u4f55\u5361\u7ec4\u3002\u5148\u7528 \uD83C\uDFAD \u65b0\u5efa\u4e00\u4e2a\u89d2\u8272\u5e93\u5e76\u6dfb\u52a0\u89d2\u8272');
-            body.appendChild(el('div', 'cgm-empty', msg));
-            dlog('speaker sheet 空: groups=' + grpN + ' ref=' + (S.meta && S.meta.charGroupRef ? 'yes' : 'no'));
+                ? ('\u4f60\u6709 ' + grpN + ' \u5957\u5361\u7ec4\uff0c\u4f46\u91cc\u9762\u8fd8\u6ca1\u653e\u89d2\u8272\u3002'
+                    + '\u5148\u53bb\u300c\ud83c\udfad \u89d2\u8272\u5361\u300d\u6dfb\u52a0\u51e0\u4e2a\u89d2\u8272\uff0c\u56de\u6765\u518d\u70b9\u8bf4\u8bdd\u4eba')
+                : ('\u8fd8\u6ca1\u6709\u4efb\u4f55\u5361\u7ec4\u3002\u5148\u53bb\u300c\ud83c\udfad \u89d2\u8272\u5361\u300d\u65b0\u5efa\u4e00\u4e2a\u89d2\u8272\u5e93\u5e76\u6dfb\u52a0\u89d2\u8272');
+            holder.appendChild(el('div', 'cgm-empty', msg));
+            /* 2026-12-03\uff1a\u5149\u8bf4\u300c\u53bb\u522b\u5904\u5efa\u300d\u4e0d\u7b97\u89e3\u51b3\u3002\u7ed9\u4e00\u4e2a\u80fd\u76f4\u63a5\u70b9\u7684\u5165\u53e3\u3002 */
+            var goB = el('button', 'av-top-btn av-primary', '\ud83c\udfad \u6253\u5f00\u89d2\u8272\u5361');
+            goB.style.cssText = 'margin-top:10px;width:100%';
+            goB.addEventListener('click', function () {
+                closeMe();
+                try {
+                    if (window.__cardgroups && window.__cardgroups.open) window.__cardgroups.open();
+                    else toast('\u8bf7\u4ece\u5f00\u59cb\u9875\u8fdb\u5165\u300c\ud83c\udfad \u89d2\u8272\u5361\u300d');
+                } catch (e9) { toast('\u6253\u5f00\u89d2\u8272\u5361\u5931\u8d25'); }
+            });
+            holder.appendChild(goB);
+            dlog('speaker sheet \u7a7a: groups=' + grpN + ' cards=' + anyCards + ' ref=' + (S.meta && S.meta.charGroupRef ? 'yes' : 'no'));
             return;
         }
 
@@ -2574,10 +2671,10 @@ function hasMerge(seg) {
         head.style.cssText = 'font-size:12px;color:#9aa4b6;padding:2px 2px 10px;line-height:1.5';
         head.innerHTML = '\u5171 <b>' + rows.length + '</b> \u4e2a\u8bf4\u8bdd\u4eba' +
             (noSpk ? '\uff0c\u53e6\u6709 <b>' + noSpk + '</b> \u6bb5\u8bf4\u8bdd\u4eba\u4e3a\u7a7a\uff08\u8fd9\u4e9b\u6bb5\u4e0d\u4f1a\u88ab\u6279\u91cf\u7ed1\u5b9a\uff09' : '');
-        body.appendChild(head);
+        holder.appendChild(head);
 
         rows.forEach(function (it) {
-            var row = el('div');
+            var row = el('div', 'avs-row');
             row.style.cssText = 'border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px;margin-bottom:10px';
 
             var top = el('div');
@@ -2649,9 +2746,12 @@ function hasMerge(seg) {
                     row.appendChild(mix);
                 }
             }
-            body.appendChild(row);
+            holder.appendChild(row);
         });
-    }
+        }   /* renderSheetBody 结束 */
+
+        renderSheetBody();   /* 首帧：先画卡组栏，再画说话人行 */
+    }   /* openSpeakerSheet 结束 */
 
     /* ---------- 状态反查（QA 2026-12-03 P1）----------
      *
@@ -2726,13 +2826,21 @@ function hasMerge(seg) {
             var nonEmpty = groups.filter(function (x) {
                 return x && x.data && x.data.cards && x.data.cards.length > 0;
             });
-            if (nonEmpty.length === 1) {
+            /* 2026-12-03（老板真机 groups=2：一套空 + 一套有角色）：
+             * 只要存在非空卡组就必须用上，不能因为"不止一套"就返回 null 装作没有。
+             * 多套时取角色最多的那套做默认，并写回 charGroupRef——
+             * 不写回的话弹层显示"未绑定"，老板就会以为又一次没识别到。
+             * 真正的最终选择权仍留在弹层的「角色卡组」下拉里。 */
+            if (nonEmpty.length > 0) {
                 var pick = nonEmpty[0];
+                for (var gi = 1; gi < nonEmpty.length; gi++) {
+                    if ((nonEmpty[gi].data.cards || []).length > (pick.data.cards || []).length) pick = nonEmpty[gi];
+                }
                 if (S.meta) {
                     S.meta.charGroupRef = pick.id;
                     try { L.saveMeta(S.meta); } catch (e1) { }
                     dlog('charGroup 自动关联：' + (pick.name || pick.id) +
-                        '（全局唯一非空卡组，原未指定）');
+                        '（' + nonEmpty.length + ' 套非空组，取角色最多，原未指定）');
                 }
                 return pick.data;
             }
