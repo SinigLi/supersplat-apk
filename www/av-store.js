@@ -677,6 +677,14 @@
         stampSegSig: stampSegSig,
         /* 阶段 1：音频段级标签（转发 av-audio-store.js，视频侧不受影响） */
         segCharRef: function (marks, seg) { return AS.segCharRef(marks, seg); },
+        /* v94 区间模型：一段一人，多角色只来自分割点切出的区间 */
+        splitAts: function (marks, seg, dur) { return AS.splitAts(marks, seg, dur); },
+        segRanges: function (marks, seg, dur) { return AS.segRanges(marks, seg, dur); },
+        rangeAt: function (ranges, t) { return AS.rangeAt(ranges, t); },
+        segRangeList: function (marks, seg, dur) { return AS.segRangeList(marks, seg, dur); },
+        setRangeChar: function (marks, seg, at, card, anchor) { return AS.setRangeChar(marks, seg, at, card, anchor); },
+        segHasChar: function (marks, seg, dur) { return AS.segHasChar(marks, seg, dur); },
+        pruneRanges: function (marks, seg, dur) { return AS.pruneRanges(marks, seg, dur); },
         upsertSegCharRef: function (marks, seg, chars, anchor) { return AS.upsertSegCharRef(marks, seg, chars, anchor); },
         removeSegCharRef: function (marks, seg) { return AS.removeSegCharRef(marks, seg); },
         migrateCharRefs: function (marks) { return AS.migrateCharRefs(marks); },

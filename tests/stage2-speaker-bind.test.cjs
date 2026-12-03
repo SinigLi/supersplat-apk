@@ -79,8 +79,9 @@ console.log('\n[2] applySpeaker 批量刷所有段');
     ok('created = 2（原本没标注）', r.created === 2, JSON.stringify(r));
     ok('两段都生成 char_ref', marks.marks.filter(m => m.type === 'char_ref').length === 2);
     const m1 = AS.segCharRef(marks, 'auto-1');
-    ok('char_ref 挂的是这张卡', m1 && m1.chars.length === 1 && m1.chars[0].cardId === 'c-1');
-    ok('全局描述带过去了', m1 && m1.chars[0].global_desc === 'D');
+    const r1 = AS.segRangeList(marks, 'auto-1', 2);
+    ok('char_ref 挂的是这张卡', r1.length === 1 && r1[0].cardId === 'c-1', JSON.stringify(r1));
+    ok('全局描述带过去了', r1[0] && r1[0].global_desc === 'D');
     ok('锚点秒写进去了', m1 && m1.start_seconds === 0);
     ok('第三段没被动', AS.segCharRef(marks, 'auto-3') === null);
 
@@ -90,8 +91,9 @@ console.log('\n[2] applySpeaker 批量刷所有段');
         marks.marks.filter(m => m.type === 'char_ref').length === 2,
         String(marks.marks.filter(m => m.type === 'char_ref').length));
     ok('二次应用记为 replaced=2', r2.replaced === 2, JSON.stringify(r2));
-    ok('chars 变成新卡', AS.segCharRef(marks, 'auto-1').chars[0].cardId === 'c-2');
-    ok('每段 chars 长度 1（没堆成两个角色）', AS.segCharRef(marks, 'auto-1').chars.length === 1);
+    const r2list = AS.segRangeList(marks, 'auto-1', 2);
+    ok('角色变成新卡', r2list[0] && r2list[0].cardId === 'c-2', JSON.stringify(r2list));
+    ok('每段只有 1 个区间（没堆成两个角色）', r2list.length === 1, String(r2list.length));
 }
 
 /* ---------- 3. 不碰 text_new / regen ---------- */
@@ -109,7 +111,8 @@ console.log('\n[3] 绑说话人不影响「这段说什么」');
     const m2 = AS.segCharRef(marks, 'auto-1');
     ok('换绑后 text_new 仍在', m2.text_new === '改过的台词', String(m2.text_new));
     ok('换绑后 regen 仍在', m2.regen === true);
-    ok('角色确已换成 B', m2.chars[0].cardId === 'c-9');
+    const lst3 = AS.segRangeList(marks, 'auto-1', null);
+    ok('角色确已换成 B', lst3[0] && lst3[0].cardId === 'c-9', JSON.stringify(lst3));
 }
 
 /* ---------- 4. restoreSpeaker 只还原自己绑的 ---------- */
@@ -124,15 +127,17 @@ console.log('\n[4] 还原只删自己的，多角色段留下');
     const marks = { version: 1, marks: [] };
     const card = { cardId: 'c-1', name: 'A' };
     AS.applySpeaker(marks, anchors, ['auto-1', 'auto-2'], card);
-    /* 第三段人工加了两个角色 */
-    AS.upsertSegCharRef(marks, 'auto-3', [{ cardId: 'c-1', name: 'A' }, { cardId: 'c-x', name: 'X' }], null);
+    /* v94：第三段人工切成两个区间，各一个人（原来那种「一段两人」已不再允许） */
+    marks.marks.push({ id: 'sp-3', type: 'split', seg: 'auto-3', at: 1 });
+    AS.setRangeChar(marks, 'auto-3', 0, { cardId: 'c-1', name: 'A' }, { start_seconds: 4, duration: 2 });
+    AS.setRangeChar(marks, 'auto-3', 1, { cardId: 'c-x', name: 'X' }, { start_seconds: 4, duration: 2 });
 
     const r = AS.restoreSpeaker(marks, anchors, ['auto-1', 'auto-2', 'auto-3'], card);
     ok('restored = 2', r.restored === 2, JSON.stringify(r));
     ok('kept = 1（多角色段保住）', r.kept === 1, JSON.stringify(r));
     ok('auto-1 标签已删', AS.segCharRef(marks, 'auto-1') === null);
-    ok('auto-3 仍有两个角色',
-        AS.segCharRef(marks, 'auto-3') && AS.segCharRef(marks, 'auto-3').chars.length === 2);
+    const l3 = AS.segRangeList(marks, 'auto-3', 2);
+    ok('auto-3 仍有两个区间角色', l3.length === 2, JSON.stringify(l3));
 }
 
 /* ---------- 5. speakerMap 持久化 ---------- */

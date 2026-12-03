@@ -89,6 +89,11 @@
     function el(tag, cls, text) { return CM.el(tag, cls, text); }
     /* F-03：转发到 av-common.js */
     function fmt2(n) { return CM.fmt2(n); }
+
+    /* v94：区间表键必须只有一种写法。
+     * 曾经写入是 '0.000'（字符串）、读取是 0（数字），对象键一转换就永远对不上，
+     * 结果「绑了角色却显示未打标」。统一走这里，别再在别处自己拼。 */
+    function rangeKey(v) { return Number(Number(v || 0).toFixed(3)).toFixed(3); }
     function fmtSize(b) { return CM.fmtSize(b); }
 
     var page, topEl, bodyEl, sideEl, listEl, mainEl, videoEl,
@@ -1238,16 +1243,41 @@ function hasMerge(seg) {
     }
 
     /* ---- 段级打标：一段一条，选角色 + 两个文本框 ---- */
+    /* ---- v94：段级打标 = 段内区间打标（老板 2026-12-03 定） ----
+     *
+     * 一段音频天然一个人。有分割点才切成多个区间，每个区间各自一个角色。
+     * 所以界面不能再是「本段角色（多选）」，而是：
+     *   区间列表（点选）→ 一个角色下拉（单选）→ 保存。
+     * 并入前段的段直接拒绝打标：它的身份属于前一段，标了也没人消费。
+     */
     function openSegTagEditor() {
         if (!S.project) { toast('未打开工程'); return; }
         if (S.meta.mode !== 'audio') { openTagEditor(); return; }
         var seg = curSeg();
         if (!seg) { toast('先选择片段'); return; }
+
+        /* 并入前段 → 不允许打标。这条没有例外，所以放在最前面挡掉。 */
+        if (L.normalizeMerge(S.marks, seg)) {
+            toast('『' + seg + '』已并入前段，不单独打标；请在合并后的那一段上打标');
+            return;
+        }
+
         var cards = curCards();
         if (!cards.cards.length) { toast('先设定角色卡'); openCharDialog(); return; }
-        var cur = L.segCharRef(S.marks, seg);
-        var picked = {};
-        (cur && cur.chars || []).forEach(function (c) { if (c && c.name) picked[c.name] = c; });
+
+        var ax = (S.meta.segAnchors || {})[seg] || {};
+        var dur = curDur();
+        if (!isFinite(dur) || dur <= 0) dur = ax.duration;
+
+        var ranges = L.segRanges(S.marks, seg, dur);          /* [{at,start,end}] */
+        var bound = L.segRangeList(S.marks, seg, dur);        /* [{at,cardId,name,...}] */
+        var byAt = {};
+        bound.forEach(function (r) { byAt[rangeKey(r.at)] = r; });
+
+        /* 光标落在哪个区间就默认选中哪个 —— 「点分割点再打标」的顺手路径 */
+        var t0 = curTime();
+        var curRange = L.rangeAt(ranges.map(function (r) { return { at: r.at }; }), t0) || ranges[0];
+        var selAt = curRange ? Number(curRange.at.toFixed(3)) : 0;
 
         var mask = el('div', 'cgm-sheet open');
         mask.innerHTML =
@@ -1255,7 +1285,7 @@ function hasMerge(seg) {
             '<div class="cgm-card" style="max-height:86vh;overflow:auto">' +
             '<div class="cgm-grab"></div>' +
             '<div class="cgm-head"><div class="ttl">段 ' + seg + ' · 角色打标</div>' +
-            '<button class="cgm-x" data-close>✕</button></div>' +
+            '<button class="cgm-x" data-close>\u2715</button></div>' +
             '<div class="cgm-body"></div></div>';
         document.body.appendChild(mask);
         var closeMe = function () { if (mask.parentNode) mask.parentNode.removeChild(mask); };
@@ -1263,137 +1293,143 @@ function hasMerge(seg) {
         mask.querySelector('[data-close]').addEventListener('click', closeMe);
 
         var body = mask.querySelector('.cgm-body');
-        var wrapStyle = 'padding:0 12px 12px';
         body.style.paddingTop = '12px';
 
-        /* v92（老板 2026-12-03 18:18）：原先是每角色一个复选框，界面丑且不好选。
-         * 改成：已选角色用 chip 展示（点 ✕ 移除），新增走一个下拉框。 */
-        var listBox = el('div', 'avs-sec');
-        var pickHead = el('div', 'avs-pickhead');
-        var pickLab = el('div', 'avs-picklabel', '\uD83C\uDFAD \u672C\u6BB5\u89D2\u8272');
-        pickHead.appendChild(pickLab);
-        listBox.appendChild(pickHead);
+        function fmtS(v) { return (Math.round(v * 100) / 100).toFixed(2); }
 
-        var chips = el('div', 'avs-chips');
-        listBox.appendChild(chips);
+        /* ---- 区间选择 ---- */
+        var secA = el('div', 'avs-sec');
+        var labA = el('div', 'avs-lab', ranges.length > 1
+            ? '\uD83D\uDCCD \u9009\u62E9\u8981\u6253\u6807\u7684\u533A\u95F4\uFF08\u5171 ' + ranges.length + ' \u4E2A\uFF09'
+            : '\uD83D\uDCCD \u672C\u6BB5\u533A\u95F4');
+        secA.appendChild(labA);
 
-        var addRow = el('div', 'avs-addrow');
-        var selWrap = el('div', 'avs-selwrap');
-        var selRole = document.createElement('select');
-        selRole.className = 'avs-addsel';
-        selWrap.appendChild(selRole);
-        addRow.appendChild(selWrap);
-        listBox.appendChild(addRow);
-        body.appendChild(listBox);
+        var rangeBox = el('div');
+        rangeBox.style.cssText = 'display:flex;flex-direction:column;gap:6px';
+        secA.appendChild(rangeBox);
+        body.appendChild(secA);
 
-        var roleNames = [];
-        Object.keys(picked).forEach(function (n) { roleNames.push(n); });
+        var roleSel = document.createElement('select');
+        var taNew = document.createElement('textarea');
+        var cbRegen = document.createElement('input');
+
+        function paintRanges() {
+            rangeBox.innerHTML = '';
+            ranges.forEach(function (r) {
+                var at = Number(r.at.toFixed(3));
+                var b = byAt[rangeKey(at)];
+                var row = el('div');
+                var on = Math.abs(at - selAt) < 1e-6;
+                row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:9px 10px;' +
+                    'border-radius:9px;cursor:pointer;border:1px solid ' +
+                    (on ? 'rgba(120,160,220,.85)' : 'rgba(255,255,255,.12)') + ';' +
+                    'background:' + (on ? 'rgba(48,98,158,.30)' : 'rgba(255,255,255,.04)');
+                var tEl = el('div', null, fmtS(r.start) + 's' +
+                    (r.end != null && isFinite(r.end) ? ' \u2013 ' + fmtS(r.end) + 's' : ' \u2013 \u7ED3\u5C3E'));
+                tEl.style.cssText = 'font-size:12px;color:#cfd8e6;flex:0 0 auto';
+                row.appendChild(tEl);
+                var who = el('div', null, b && b.name ? ('\u2192 ' + b.name) : '\u672A\u6253\u6807');
+                who.style.cssText = 'font-size:11px;margin-left:auto;' +
+                    (b && b.name ? 'color:#9d8fff' : 'color:#6b7688');
+                row.appendChild(who);
+                row.addEventListener('click', function () {
+                    selAt = at;
+                    paintRanges();
+                    syncEditor();
+                });
+                rangeBox.appendChild(row);
+            });
+        }
+
+        /* ---- 角色单选 ---- */
+        var secB = el('div', 'avs-sec');
+        secB.appendChild(el('div', 'avs-lab', '\uD83C\uDFAD \u8FD9\u4E2A\u533A\u95F4\u7684\u89D2\u8272\uFF08\u5355\u9009\uFF09'));
+        roleSel.style.cssText = 'width:100%;box-sizing:border-box;background:rgba(255,255,255,.07);' +
+            'color:#e6ebf2;border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:9px;font-size:13px';
+        secB.appendChild(roleSel);
+        body.appendChild(secB);
 
         function paintRoles() {
-            chips.innerHTML = '';
-            if (!roleNames.length) {
-                chips.appendChild(el('div', 'avs-chip-empty',
-                    '\u8FD8\u6CA1\u9009\u89D2\u8272\uFF0C\u7528\u4E0B\u65B9\u4E0B\u62C9\u6DFB\u52A0'));
-            } else {
-                roleNames.forEach(function (nm) {
-                    var c = chips.appendChild(el('span', 'avs-chip'));
-                    c.appendChild(el('span', 'avs-chip-ava', nm.slice(0, 1)));
-                    c.appendChild(el('span', 'avs-chip-name', nm));
-                    var x = el('button', 'avs-chip-x', '\u2715');
-                    x.addEventListener('click', function () {
-                        roleNames = roleNames.filter(function (q) { return q !== nm; });
-                        paintRoles();
-                    });
-                    c.appendChild(x);
-                });
-            }
-            /* 下拉只列还没选的 */
-            selRole.innerHTML = '';
+            var curB = byAt[rangeKey(selAt)];
+            roleSel.innerHTML = '';
             var o0 = document.createElement('option');
             o0.value = '';
-            o0.textContent = roleNames.length ? '\uFF0B \u7EE7\u7EED\u6DFB\u52A0\u89D2\u8272\u2026'
-                                              : '\uFF0B \u9009\u62E9\u89D2\u8272\u2026';
-            selRole.appendChild(o0);
+            o0.textContent = '\u2014 \u672A\u6253\u6807\uFF08\u6E05\u9664\u6B64\u533A\u95F4\uFF09 \u2014';
+            roleSel.appendChild(o0);
             cards.cards.forEach(function (cd) {
-                if (roleNames.indexOf(cd.name) >= 0) return;
                 var o = document.createElement('option');
                 o.value = cd.name;
                 o.textContent = cd.name + (cd.tag ? '\uFF08' + cd.tag + '\uFF09' : '');
-                selRole.appendChild(o);
+                if (curB && (curB.name === cd.name || curB.cardId === cd.id)) o.selected = true;
+                roleSel.appendChild(o);
             });
-            var none = roleNames.length >= cards.cards.length;
-            selRole.disabled = none;
-            if (none) selRole.options[0].textContent = '\u5361\u7EC4\u91CC\u7684\u89D2\u8272\u90FD\u9009\u4E86';
         }
-        selRole.addEventListener('change', function () {
-            var v = selRole.value;
-            if (v && roleNames.indexOf(v) < 0) roleNames.push(v);
-            paintRoles();
-        });
-        paintRoles();
 
-        /* 段级文本：原台词只读（来自 CSV），替换台词可编辑（F-11） */
-        var ax = (S.meta.segAnchors || {})[seg] || {};
+        /* ---- 文本：原台词只读 + 替换台词（F-11 不变，仍按段） ---- */
         var textBox = el('div', 'avs-sec');
         if (ax.text) {
-            var srcLab = el('div', 'avs-lab', '原台词（清单只读）');
-            textBox.appendChild(srcLab);
+            textBox.appendChild(el('div', 'avs-lab', '\u539F\u53F0\u8BCD\uFF08\u6E05\u5355\u53EA\u8BFB\uFF09'));
             textBox.appendChild(el('div', 'avs-src', ax.text));
         }
         textBox.appendChild(el('div', 'avs-lab', '\uD83D\uDCDD \u66FF\u6362\u53F0\u8BCD'));
-        var taNew = document.createElement('textarea');
-        taNew.value = (cur && cur.text_new) || '';
         taNew.setAttribute('rows', '3');
         taNew.className = 'avs-ta';
         textBox.appendChild(taNew);
-
         var regenLab = el('label', 'avs-regen');
-        var cbRegen = document.createElement('input');
         cbRegen.type = 'checkbox';
-        cbRegen.checked = !!(cur && cur.regen);
         regenLab.appendChild(cbRegen);
-        regenLab.appendChild(document.createTextNode('需要重新生成音频'));
+        regenLab.appendChild(document.createTextNode('\u9700\u8981\u91CD\u65B0\u751F\u6210\u97F3\u9891'));
         textBox.appendChild(regenLab);
         body.appendChild(textBox);
 
+        var m0 = L.segCharRef(S.marks, seg);
+        taNew.value = (m0 && m0.text_new) || '';
+        cbRegen.checked = !!(m0 && m0.regen);
+
+        function syncEditor() { paintRoles(); paintRanges(); }
+
+        roleSel.addEventListener('change', function () {
+            /* 单选：选完即写入内存（不落盘），保存时统一落盘 */
+            var nm = roleSel.value;
+            var card = null;
+            cards.cards.forEach(function (c) { if (c.name === nm) card = c; });
+            L.setRangeChar(S.marks, seg, selAt, card ? {
+                cardId: card.id, name: card.name,
+                global_desc: cGlobalDescOf(card), prompt_extend: cPromptExtendOf(card)
+            } : null, { start_seconds: ax.start_seconds, duration: dur });
+            bound = L.segRangeList(S.marks, seg, dur);
+            byAt = {};
+            bound.forEach(function (r) { byAt[rangeKey(r.at)] = r; });
+            paintRanges();
+        });
+
+        paintRanges();
+        paintRoles();
+
+        /* ---- 保存 / 取消 ---- */
         var btns = el('div');
         btns.style.cssText = 'display:flex;gap:10px;padding:14px 12px 4px';
-        var okB = el('button', 'av-top-btn av-primary', '保存');
+        var okB = el('button', 'av-top-btn av-primary', '\u4FDD\u5B58');
         okB.style.flex = '1';
         okB.addEventListener('click', function () {
-            var entries = [];
-            roleNames.forEach(function (nm) {
-                var c = null;
-                cards.cards.forEach(function (x) { if (x.name === nm) c = x; });
-                if (!c) return;
-                entries.push({
-                    cardId: c.id,
-                    name: c.name,
-                    global_desc: (picked[nm] && cGlobalDescOf(picked[nm])) || cGlobalDescOf(c) || '',
-                    prompt_extend: (picked[nm] && cPromptExtendOf(picked[nm])) || cPromptExtendOf(c) || ''
-                });
-            });
-            if (!entries.length) {
-                /* 全不选 = 清空本段标签（与视频侧 v55b 一致：打点保留、角标消失） */
-                if (L.removeSegCharRef(S.marks, seg)) {
-                    saveAll(false);
-                    renderList(); renderTicks();
-                    toast('已清空段 ' + seg + ' 的角色标签');
-                }
-                closeMe();
-                return;
+            var m = L.segCharRef(S.marks, seg);
+            if (m) {
+                if (taNew.value.trim()) m.text_new = taNew.value; else delete m.text_new;
+                if (cbRegen.checked) m.regen = true; else delete m.regen;
+            } else if (taNew.value.trim() || cbRegen.checked) {
+                /* 没有角色但有文本：也要落一条，否则文本丢了 */
+                var e = L.upsertSegCharRef(S.marks, seg, [], { start_seconds: ax.start_seconds, duration: dur });
+                if (taNew.value.trim()) e.text_new = taNew.value;
+                if (cbRegen.checked) e.regen = true;
             }
-            var anchor = { start_seconds: ax.start_seconds, duration: ax.duration };
-            var m = L.upsertSegCharRef(S.marks, seg, entries, anchor);
-            if (taNew.value.trim()) m.text_new = taNew.value; else delete m.text_new;
-            if (cbRegen.checked) m.regen = true; else delete m.regen;
             saveAll(false);
             renderList(); renderTicks();
-            toast('段 ' + seg + '：' + entries.length + ' 个角色' + (ax.start_seconds != null ? '（起点 ' + ax.start_seconds + 's）' : ''));
+            var n = L.segRangeList(S.marks, seg, dur).length;
+            toast('\u6BB5 ' + seg + '\uFF1A' + n + ' \u4E2A\u533A\u95F4\u5DF2\u6253\u6807');
             closeMe();
         });
         btns.appendChild(okB);
-        var cancelB = el('button', 'av-top-btn', '取消');
+        var cancelB = el('button', 'av-top-btn', '\u53D6\u6D88');
         cancelB.style.flex = '1';
         cancelB.addEventListener('click', closeMe);
         btns.appendChild(cancelB);
@@ -2318,7 +2354,22 @@ function hasMerge(seg) {
         btnMerge.textContent = merged ? '✕ 解除并入' : '⤴ 并入前段';
         btnMerge.classList.toggle('av-danger', !!merged);
 
+        /* v94：打标按钮先无条件复位成默认态。
+         * 之前只在 audio 分支设置，切到视频工程时残留「已并入，不打标」的
+         * disabled + 灰化——btnChar 是模块级单例，跨工程复用，必须显式清。 */
+        btnChar.disabled = false;
+        btnChar.style.opacity = '';
+        btnChar.textContent = '\u2691 \u89D2\u8272\u6253\u6807';
+
         if (S.meta.mode === 'audio') {
+            /* v94：并入前段的段身份属于前一段，打标按钮直接置灰。
+             * 只在视觉上灰掉不够——openSegTagEditor 里也挡了一道，
+             * 双击/键盘触发也进不去。 */
+            if (merged) {
+                btnChar.disabled = true;
+                btnChar.style.opacity = '0.45';
+                btnChar.textContent = '\u26A0 \u5DF2\u5E76\u5165\uFF0C\u4E0D\u6253\u6807';
+            }
             var qA = L.quantize(t, 'audio', 0, S.meta.stepAudio || 0.05);
             var mfA = null;
             S.marks.marks.forEach(function (m) { if (m.type === 'multiframe_ref' && m.seg === seg) mfA = m; });
@@ -2748,6 +2799,10 @@ function hasMerge(seg) {
             applyB.style.flex = '1';
             var restoreB = el('button', 'av-top-btn', '\u8fd8\u539f');
             restoreB.style.flex = '1';
+            /* 2026-12-03 \u8001\u677f\uff1a\u8fd8\u539f\u53f3\u8fb9\u8981\u4e00\u4e2a\u300c\u6bb5\u5217\u8868\u300d\u6309\u94ae\uff0c
+             * \u70b9\u5f00\u80fd\u770b\u6e05\u8fd9\u4e2a\u8bf4\u8bdd\u4eba\u5230\u5e95\u662f\u54ea\u51e0\u6bb5\u3001\u5404\u7ed1\u4e86\u8c01\u3002 */
+            var segListB = el('button', 'av-top-btn', '\u6bb5\u5217\u8868');
+            segListB.style.flex = '1';
 
             applyB.addEventListener('click', function () {
                 var cid = sel.value;
@@ -2763,8 +2818,10 @@ function hasMerge(seg) {
                 doRestoreSpeaker(it, tgt, closeMe);
             });
 
+            segListB.addEventListener('click', function () { openSegListSheet(it); });
             btnRow.appendChild(applyB);
             btnRow.appendChild(restoreB);
+            btnRow.appendChild(segListB);
             row.appendChild(btnRow);
 
             /* 状态显示必须以 marks 为准。
@@ -2806,10 +2863,12 @@ function hasMerge(seg) {
     function boundInfo(it) {
         var tally = {};
         (it.segs || []).forEach(function (seg) {
-            var m = L.segCharRef(S.marks, seg);
-            if (!m || !m.chars || !m.chars.length) return;
-            m.chars.forEach(function (c) {
-                tally[c.cardId] = (tally[c.cardId] || 0) + 1;
+            /* v94：按区间取，不再读 chars[]。一个区间一个人，
+             * 所以这里统计的是「段内区间数」，不再可能出现一段两人。 */
+            var list = L.segRangeList(S.marks, seg, segDurOf(seg));
+            list.forEach(function (r) {
+                if (!r || !r.cardId) return;
+                tally[r.cardId] = (tally[r.cardId] || 0) + 1;
             });
         });
         var bestId = null, bestN = -1;
@@ -2834,13 +2893,27 @@ function hasMerge(seg) {
     }
 
     /* 会被 apply 压掉的多角色段数。只用于确认框文案。 */
+    /* v94：段内出现「多个不同角色」才算多角色段（区间模型下这就是分割点两侧不同人）。
+     * 同一个人占两个区间不算——那只是切开了，人没变。 */
     function countMultiCardSegs(segs) {
         var n = 0;
         (segs || []).forEach(function (seg) {
-            var m = L.segCharRef(S.marks, seg);
-            if (m && m.chars && m.chars.length > 1) n++;
+            var ids = {};
+            L.segRangeList(S.marks, seg, segDurOf(seg)).forEach(function (r) {
+                if (r && r.cardId) ids[r.cardId] = 1;
+            });
+            if (Object.keys(ids).length > 1) n++;
         });
         return n;
+    }
+
+    /* 段的时长（优先取锚点，其次当前片段的实际时长） */
+    function segDurOf(seg) {
+        var ax = (S.meta.segAnchors || {})[seg];
+        if (ax && ax.duration != null) return ax.duration;
+        var f = (S.files || []).filter(function (x) { return x.label === seg; })[0];
+        if (f && f.dur != null) return f.dur;
+        return curSeg() === seg ? curDur() : null;
     }
 
     /*
@@ -2925,6 +2998,103 @@ function hasMerge(seg) {
         closeMe();
     }
 
+    /* 2026-12-03 \u8001\u677f\uff1a\u8bf4\u8bdd\u4eba\u5361\u300c\u6bb5\u5217\u8868\u300d\u3002
+     * \u53ea\u8bfb\u3002\u56de\u7b54\u4e00\u4e2a\u95ee\u9898\uff1a\u8fd9\u4e2a\u8bf4\u8bdd\u4eba\u5230\u5e95\u5305\u542b\u54ea\u51e0\u6bb5\uff0c\u6bcf\u6bb5\u73b0\u5728\u6302\u7684\u662f\u8c01\u3002
+     * \u987a\u4fbf\u628a\u300c\u5df2\u5207\u5272\u300d\u300c\u5df2\u5e76\u5165\u524d\u6bb5\u300d\u4e5f\u6807\u51fa\u6765\u2014\u2014\u8fd9\u4e24\u79cd\u72b6\u6001\u76f4\u63a5\u5f71\u54cd
+     * \u80fd\u4e0d\u80fd\u6253\u6807\uff0c\u8001\u677f\u770b\u5217\u8868\u65f6\u5c31\u80fd\u4e00\u773c\u53d1\u73b0\u5f02\u5e38\u6bb5\u3002 */
+    function openSegListSheet(it) {
+        var fileOf = {};
+        (S.files || []).forEach(function (f) { fileOf[f.label] = f; });
+
+        var mask = el('div', 'cgm-sheet open');
+        mask.innerHTML =
+            '<div class="cgm-mask"></div>' +
+            '<div class="cgm-card" style="max-height:86vh;overflow:auto">' +
+            '<div class="cgm-grab"></div>' +
+            '<div class="cgm-head"><div class="ttl">' + it.speaker + ' \u00b7 \u6bb5\u5217\u8868</div>' +
+            '<button class="cgm-x" data-close>\u2715</button></div>' +
+            '<div class="cgm-body"><div id="avsegList"></div></div></div>';
+        document.body.appendChild(mask);
+        var closeMe = function () { if (mask.parentNode) mask.parentNode.removeChild(mask); };
+        mask.querySelector('.cgm-mask').addEventListener('click', closeMe);
+        mask.querySelector('[data-close]').addEventListener('click', closeMe);
+
+        var body = mask.querySelector('#avsegList');
+        body.style.paddingTop = '12px';
+
+        var head = el('div', null, '\u5171 ' + it.segs.length + ' \u6bb5');
+        head.style.cssText = 'font-size:12px;color:#9aa4b6;padding:2px 2px 10px';
+        body.appendChild(head);
+
+        it.segs.forEach(function (seg, idx) {
+            var f = fileOf[seg];
+            /* v94：按区间展示。一段被切开就是几行，每行独立角色，
+             * 不再把段当成「一个角色位置」糊在一起。 */
+            var durS = segDurOf(seg);
+            var rgs = L.segRanges(S.marks, seg, durS);
+            var assigned = L.segRangeList(S.marks, seg, durS);
+            var byAt = {};
+            assigned.forEach(function (r) { byAt[rangeKey(r.at)] = r; });
+            var names = assigned.map(function (c) { return c.name || c.cardId; });
+
+            var box = el('div');
+            box.style.cssText = 'border:1px solid rgba(255,255,255,.12);border-radius:10px;' +
+                'padding:9px 10px;margin-bottom:8px';
+
+            var l1 = el('div');
+            l1.style.cssText = 'display:flex;align-items:center;gap:8px';
+
+            var noEl = el('div', null, seg);
+            noEl.style.cssText = 'font-size:12px;font-weight:600;color:#9fb6d8;' +
+                'background:rgba(60,90,140,.25);border-radius:6px;padding:2px 7px;flex:0 0 auto';
+            l1.appendChild(noEl);
+
+            var nm = el('div', null, f ? f.name : '\uff08\u672a\u627e\u5230\u6587\u4ef6\uff09');
+            nm.style.cssText = 'font-size:12px;color:#ddd;flex:1;min-width:0;overflow:hidden;' +
+                'text-overflow:ellipsis;white-space:nowrap';
+            l1.appendChild(nm);
+
+            /* 状态角标：分割点 / 并入前段 / 无标签 */
+            var nSplit = countSplits(seg);
+            if (nSplit) {
+                var bs = el('div', null, '\u2702 ' + nSplit);
+                bs.style.cssText = 'font-size:10px;color:#9be29b;background:rgba(50,140,70,.3);' +
+                    'border-radius:5px;padding:2px 5px;flex:0 0 auto';
+                l1.appendChild(bs);
+            }
+            if (hasMerge(seg)) {
+                var bm = el('div', null, '\u2934 \u5e76\u5165\u524d\u6bb5');
+                bm.style.cssText = 'font-size:10px;color:#ffd37a;background:rgba(180,130,40,.3);' +
+                    'border-radius:5px;padding:2px 5px;flex:0 0 auto';
+                l1.appendChild(bm);
+            }
+            box.appendChild(l1);
+
+            /* 区间明细：每个区间一行（无分割点时就一行「整段」） */
+            rgs.forEach(function (r) {
+                var at = rangeKey(r.at);
+                var hit = byAt[at];
+                var rowR = el('div');
+                rowR.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:5px;font-size:11px';
+                var tR = el('div', null, fmt2(r.start) + 's' +
+                    (r.end != null && isFinite(r.end) ? ' \u2013 ' + fmt2(r.end) + 's' : ' \u2013 \u7ED3\u5C3E'));
+                tR.style.cssText = 'color:#8b97ad;flex:0 0 auto';
+                rowR.appendChild(tR);
+                var wR = el('div', null, hit && hit.name ? (hit.name) : '\u672a\u6253\u6807');
+                wR.style.cssText = 'margin-left:auto;' +
+                    (hit && hit.name ? 'color:#9d8fff' : 'color:#6b7688');
+                rowR.appendChild(wR);
+                box.appendChild(rowR);
+            });
+
+            body.appendChild(box);
+        });
+
+        var foot = el('div', null, '\u8fd9\u91cc\u53ea\u770b\u4e0d\u6539\u3002\u8981\u6539\u67d0\u4e00\u6bb5\uff0c\u56de\u6bb5\u5217\u8868\u70b9\u5f00\u90a3\u4e00\u6bb5\u91cd\u65b0\u6253\u6807\u3002');
+        foot.style.cssText = 'font-size:10.5px;color:#6b7688;padding:4px 2px 2px;line-height:1.6';
+        body.appendChild(foot);
+    }
+
     function doRestoreSpeaker(it, card, closeMe) {
         var r = L.restoreSpeaker(S.marks, S.meta.segAnchors || {}, it.segs, card);
         var map = L.loadSpeakerMap(S.project);
@@ -2996,6 +3166,11 @@ function hasMerge(seg) {
         });
         if (hit) {
             S.marks.marks.splice(S.marks.marks.indexOf(hit), 1);
+            /* v94：切点没了，挂在它上面的区间角色也得跟着消失，否则导出会多出人 */
+            if (isAudio) {
+                var pr0 = L.pruneRanges(S.marks, seg, curDur());
+                if (pr0.dropped) dlog('split: 移除切点后清理 ' + pr0.dropped + ' 个过期区间角色');
+            }
             toast('已移除分割点 @' + fmt2(hit.at) + 's');
         } else if (isAudio) {
             // v46：音频按秒量化（无帧概念，fps 为空）
@@ -3020,7 +3195,7 @@ function hasMerge(seg) {
             }
             toast('✂ 分割点 @' + fmt2(qtA) + 's' +
                 (rmA ? '（该时刻的多帧参考已移除）' : '') +
-                (clearedA ? '｜本段已切开，角色标签已清空，两段都需重新打标' : ''));
+                (clearedA ? '｜本段已切开，请点「角色打标」分别给两个区间选人' : ''));
         } else {
             var qt = L.quantize(t, 'video', effFps(), 0);
             var qfr = L.frameAt(qt, effFps());
@@ -3054,6 +3229,7 @@ function hasMerge(seg) {
         var exist = L.normalizeMerge(S.marks, seg);
         if (exist) {
             S.marks.marks.splice(S.marks.marks.indexOf(exist), 1);
+            if (S.meta.mode === 'audio') L.pruneRanges(S.marks, seg, segDurOf(seg));
             toast('已解除并入前段（' + seg + '）');
         } else {
             S.marks.marks.push({ id: 'm' + Date.now(), type: 'merge_prev', seg: seg, note: '' });

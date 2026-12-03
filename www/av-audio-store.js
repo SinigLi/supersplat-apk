@@ -68,23 +68,200 @@
      * 旧实现在音频模式下照跑帧逻辑，导出里出现 at_frame: 25 这种
      * 在音频工程中毫无意义的字段。这是拆分时顺手测出来的既有缺陷。
      */
+    /* ========== v94：区间模型（老板 2026-12-03 定稿） ==========
+     *
+     * 一段音频只有一个人说话。多角色只可能来自「这一段被切成了几个区间」，
+     * 所以打标的单位不是段，而是**段内互不相交的区间**。
+     *
+     * 为什么不再用 chars 数组当写入面：
+     *   chars 是「这段有谁」，天然允许多个，界面就会退化成多选；
+     *   而真实语义是「第几分钟到第几分钟是谁」，是个时间区间到角色的映射。
+     *   模型错了，界面只能靠约束勉强对，早晚再漏。
+     *
+     * 存储：char_ref.ranges = [{ at:<段内起点秒>, cardId, name, ... }]
+     *   at 用段内秒（0 表示段首），与 split 点的 at 同刻度，换算绝对时间只要加 start_seconds。
+     *   旧数据只有 chars[]，读取时折算成单个区间 at=0，不迁移不丢数据。
+     */
+
+    /** 该段的切点（段内秒，升序、去重、去掉 <=0 与 >=时长） */
+    function splitAts(marks, seg, dur) {
+        var out = [];
+        ((marks && marks.marks) || []).forEach(function (m) {
+            if (m.type !== 'split' || m.seg !== seg) return;
+            var v = Number(m.at);
+            if (!isFinite(v) || v <= 0) return;
+            if (dur != null && isFinite(dur) && v >= dur) return;
+            out.push(Number(v.toFixed(3)));
+        });
+        out.sort(function (a, b) { return a - b; });
+        var uniq = [];
+        out.forEach(function (v) { if (!uniq.length || Math.abs(uniq[uniq.length - 1] - v) > 1e-6) uniq.push(v); });
+        return uniq;
+    }
+
+    /** 该段被切点划出的区间 [{start, end, at}]（段内秒；at = 区间起点） */
+    function segRanges(marks, seg, dur) {
+        var cuts = splitAts(marks, seg, dur);
+        var d = (dur != null && isFinite(dur) && dur > 0) ? dur : null;
+        var bounds = [0].concat(cuts);
+        var out = [];
+        bounds.forEach(function (st, i) {
+            var en = (i + 1 < bounds.length) ? bounds[i + 1] : d;
+            out.push({ at: st, start: st, end: en });
+        });
+        return out;
+    }
+
+    /** 区间包含判定：at 落在哪个区间（用于「光标在哪个区间」） */
+    function rangeAt(ranges, t) {
+        if (!ranges || !ranges.length) return null;
+        for (var i = 0; i < ranges.length; i++) {
+            var r = ranges[i];
+            var nx = (i + 1 < ranges.length) ? ranges[i + 1].at : Infinity;
+            if (t >= r.at - 1e-6 && t < nx - 1e-6) return r;
+        }
+        return ranges[ranges.length - 1];
+    }
+
+    /** 取某段的区间表（读旧 chars 折算，保证老工程打开就有东西） */
+    function segRangeList(marks, seg, dur) {
+        var m = segCharRef(marks, seg);
+        if (!m) return [];
+        if (m.ranges && m.ranges.length) {
+            return m.ranges.slice().sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
+        }
+        /* 旧结构 chars[]：整段一个角色。多角色是老数据的病，取第一个，
+         * 其余不静默丢弃——由 migrateCharRefs 在加载时打日志说明。 */
+        var first = (m.chars || []).filter(function (c) { return c && c.name; })[0];
+        if (!first) return [];
+        return [{
+            at: 0, cardId: first.cardId, name: first.name,
+            global_desc: first.global_desc != null ? first.global_desc : (first.orig_char_desc != null ? first.orig_char_desc : ''),
+            prompt_extend: first.prompt_extend != null ? first.prompt_extend : (first.dest_char_desc != null ? first.dest_char_desc : '')
+        }];
+    }
+
+    /**
+     * 给「段内某个区间」写入角色。空 card 表示清掉这个区间。
+     * 同一段里多个区间共用一个 char_ref，区间表整体重写。
+     * @returns {changed:boolean}
+     */
+    function setRangeChar(marks, seg, at, card, anchor) {
+        var m = segCharRef(marks, seg);
+        if (!m) {
+            if (!card) return false;
+            m = {
+                id: 'cr-' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36),
+                type: 'char_ref', seg: seg, ranges: []
+            };
+            marks.marks.push(m);
+        }
+        var list;
+        if (m.ranges && m.ranges.length) list = m.ranges.slice();
+        else list = segRangeList(marks, seg, anchor && anchor.duration).slice();
+
+        var key = Number(Number(at || 0).toFixed(3));
+        var idx = -1;
+        list.forEach(function (r, i) { if (Math.abs((r.at || 0) - key) < 1e-6) idx = i; });
+        var before = idx >= 0 ? JSON.stringify(list[idx]) : '';
+
+        if (!card) {
+            if (idx < 0) return false;
+            list.splice(idx, 1);
+        } else {
+            var entry = {
+                at: key,
+                cardId: card.cardId,
+                name: card.name || '',
+                global_desc: card.global_desc != null ? card.global_desc : '',
+                prompt_extend: card.prompt_extend != null ? card.prompt_extend : ''
+            };
+            if (idx >= 0) list[idx] = entry; else list.push(entry);
+        }
+        list.sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
+
+        if (!list.length) {
+            removeSegCharRef(marks, seg);
+            return true;
+        }
+        m.ranges = list;
+        delete m.chars;              /* 新结构不再写 chars，避免两套并存 */
+        if (anchor && anchor.start_seconds != null) {
+            m.start_seconds = secOf3(anchor.start_seconds);
+            if (anchor.duration != null) m.duration = secOf3(anchor.duration);
+        }
+        delete m.at;
+        return JSON.stringify(list) !== before || idx < 0;
+    }
+
+    /**
+     * 切点变化后清理区间表：只保留 at=0 与仍然存在的切点。
+     * 返回 {kept, dropped} 供日志；不改切点，只对齐角色。
+     */
+    function pruneRanges(marks, seg, dur) {
+        var m = segCharRef(marks, seg);
+        if (!m) return { kept: 0, dropped: 0 };
+        var list = (m.ranges && m.ranges.length) ? m.ranges.slice() : [];
+        if (!list.length) return { kept: 0, dropped: 0 };
+        var cuts = splitAts(marks, seg, dur);
+        var ok = { '0.000': 1 };
+        cuts.forEach(function (v) { ok[Number(v).toFixed(3)] = 1; });
+        var kept = list.filter(function (r) {
+            var k = Number(Number(r.at || 0).toFixed(3));
+            return k === 0 || ok[k.toFixed(3)];
+        });
+        var dropped = list.length - kept.length;
+        if (dropped > 0) {
+            if (kept.length) m.ranges = kept;
+            else removeSegCharRef(marks, seg);
+        }
+        return { kept: kept.length, dropped: dropped };
+    }
+
+    /** 段是否有任何角色（区间或旧 chars 任一有值） */
+    function segHasChar(marks, seg, dur) {
+        return segRangeList(marks, seg, dur).length > 0;
+    }
+
+    /* v94：导出按区间展开。每个区间一个 chars 条目（一区间一角色）。
+     * 区间起点写进 at_seconds，下游据此知道「这一段内从第几秒起是这个角色」。
+     * 段首区间（at=0）保持旧形态不写 at_seconds —— 那是历史字段语义，
+     * 下游 audio_marks_remap.py 认 at 缺省为段首，多写反而多一条判据。 */
     function mountChars(node, refs) {
         if (!refs || !refs.length) return;
         if (node.merge_prev) return;          /* merge_prev 段无段级 chars */
         var buf = node.chars && node.chars.length ? node.chars : [];
         refs.forEach(function (ref) {
-            (ref.chars || []).forEach(function (c) {
-                if (!c || !c.name) return;
-                var e = {
-                    name: c.name,
-                    global_desc: c.global_desc != null ? c.global_desc
-                        : (c.orig_char_desc != null ? c.orig_char_desc : ''),
-                    prompt_extend: c.prompt_extend != null ? c.prompt_extend
-                        : (c.dest_char_desc != null ? c.dest_char_desc : '')
-                };
-                if (c.mask) e.mask = c.mask;
-                buf.push(e);
-            });
+            var list = (ref.ranges && ref.ranges.length) ? ref.ranges : null;
+            if (!list) {
+                /* 旧结构兜底：chars[] 原样展开（多角色属于历史数据，不在这里改写语义） */
+                (ref.chars || []).forEach(function (c) {
+                    if (!c || !c.name) return;
+                    var e = {
+                        name: c.name,
+                        global_desc: c.global_desc != null ? c.global_desc
+                            : (c.orig_char_desc != null ? c.orig_char_desc : ''),
+                        prompt_extend: c.prompt_extend != null ? c.prompt_extend
+                            : (c.dest_char_desc != null ? c.dest_char_desc : '')
+                    };
+                    if (c.mask) e.mask = c.mask;
+                    buf.push(e);
+                });
+                return;
+            }
+            list.slice().sort(function (a, b) { return (a.at || 0) - (b.at || 0); })
+                .forEach(function (r) {
+                    if (!r || !r.name) return;
+                    var e = {
+                        name: r.name,
+                        global_desc: r.global_desc != null ? r.global_desc : '',
+                        prompt_extend: r.prompt_extend != null ? r.prompt_extend : ''
+                    };
+                    var at = Number(r.at || 0);
+                    if (at > 1e-6) e.at_seconds = Number(at.toFixed(3));
+                    if (r.mask) e.mask = r.mask;
+                    buf.push(e);
+                });
         });
         if (buf.length) node.chars = buf;
     }
@@ -226,7 +403,8 @@
         ((marks && marks.marks) || []).forEach(function (m) {
             if (m.type !== 'char_ref' || m.seg !== seg) return;
             found = true;
-            total += (m.chars || []).length;
+            /* v94：区间模型下按区间数统计，不再看 chars 长度 */
+            total += (m.ranges && m.ranges.length) ? m.ranges.length : (m.chars || []).length;
         });
         if (!found) return null;
         removeSegCharRef(marks, seg);
@@ -244,7 +422,11 @@
         ((marks && marks.marks) || []).forEach(function (m) {
             if (m.type !== 'char_ref' || m.seg !== seg) return;
             found = true;
-            (m.chars || []).forEach(function (c) { if (c && c.name) names.push(c.name); });
+            if (m.ranges && m.ranges.length) {
+                m.ranges.forEach(function (r) { if (r && r.name) names.push(r.name); });
+            } else {
+                (m.chars || []).forEach(function (c) { if (c && c.name) names.push(c.name); });
+            }
         });
         if (!found) return null;
         removeSegCharRef(marks, seg);
@@ -455,14 +637,19 @@
         (segs || []).forEach(function (seg) {
             var ax = (anchors || {})[seg];
             if (!ax) { skipped++; return; }
-            var before = segCharRef(marks, seg);
-            var had = !!(before && before.chars && before.chars.length);
-            upsertSegCharRef(marks, seg, [{
+            /* v94：说话人绑定 = 整段归一个角色，所以走 setRangeChar(at=0)
+             * 并且要把该段已有区间一并清掉（否则会留下别的区间的人）。 */
+            var before = segRangeList(marks, seg, ax.duration);
+            var had = before.length > 0;
+            var mm = segCharRef(marks, seg);
+            if (mm && mm.ranges) { delete mm.ranges; }
+            if (mm && mm.chars) { delete mm.chars; }
+            setRangeChar(marks, seg, 0, {
                 cardId: card.cardId,
                 name: card.name || '',
                 global_desc: card.global_desc || '',
                 prompt_extend: card.prompt_extend || ''
-            }], { start_seconds: ax.start_seconds, duration: ax.duration });
+            }, { start_seconds: ax.start_seconds, duration: ax.duration });
             if (had) replaced++; else created++;
             changed++;
         });
@@ -482,9 +669,12 @@
         var restored = 0, kept = 0;
         (segs || []).forEach(function (seg) {
             var m = segCharRef(marks, seg);
-            if (!m || !m.chars || !m.chars.length) return;
-            var mine = m.chars.length === 1 && card && card.cardId &&
-                m.chars[0].cardId === card.cardId;
+            var list = segRangeList(marks, seg, (anchors || {})[seg] && anchors[seg].duration);
+            if (!list.length) return;
+            /* v94：整段只有这一个区间、且就是这个卡 → 移除；
+             * 有别的区间（别的角色）则保留，不强拆别人的标注。 */
+            var mine = list.length === 1 && card && card.cardId &&
+                list[0].cardId === card.cardId;
             if (mine) {
                 removeSegCharRef(marks, seg);
                 restored++;
@@ -499,8 +689,8 @@
     function segsBoundTo(marks, segs, cardId) {
         var out = [];
         (segs || []).forEach(function (seg) {
-            var m = segCharRef(marks, seg);
-            if (m && (m.chars || []).some(function (c) { return c.cardId === cardId; })) out.push(seg);
+            var list = segRangeList(marks, seg, null);
+            if (list.some(function (r) { return r.cardId === cardId; })) out.push(seg);
         });
         return out;
     }
@@ -536,6 +726,14 @@
         anchorsIndex: anchorsIndex,
         secOf3: secOf3,
         segCharRef: segCharRef,
+        /* v94 区间模型 */
+        splitAts: splitAts,
+        segRanges: segRanges,
+        rangeAt: rangeAt,
+        segRangeList: segRangeList,
+        setRangeChar: setRangeChar,
+        segHasChar: segHasChar,
+        pruneRanges: pruneRanges,
         upsertSegCharRef: upsertSegCharRef,
         removeSegCharRef: removeSegCharRef,
         migrateCharRefs: migrateCharRefs,
