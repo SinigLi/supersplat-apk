@@ -1540,6 +1540,16 @@ function hasMerge(seg) {
                 S.meta.clipsUri = null;
                 S.meta.clipsName = null;
             }
+            /* 2026-12-03：audio 同理。换了目录但没命中 audio/vocals 时必须清掉旧值，
+             * 否则 startServer 会把 audioUri 当 subUri 传给原生，索引到一个
+             * 已经不属于本工程的目录，页面请求全 404。 */
+            if (!picked.usedAudio) {
+                if (S.meta.audioUri || S.meta.audioName) {
+                    dlog('audio/ 未命中，清掉旧 audioUri');
+                }
+                S.meta.audioUri = null;
+                S.meta.audioName = null;
+            }
             S.files = L.buildFileList(picked.names, S.meta.mode);
             S.files.forEach(function (f) { f.size = picked.sizes[f.name] || 0; });
             dlog('listFiles n=' + S.files.length + (picked.usedClips ? ' (from clips/)' : '') +
@@ -1705,9 +1715,15 @@ function hasMerge(seg) {
     function startServer() {
         var p = ms();
         if (!p) return Promise.reject(new Error('插件不可用'));
-        /* v71：片段在 clips/ 时告诉原生去索引那个子目录（否则按文件名请求会 404） */
+        /* v71：片段在 clips/ 时告诉原生去索引那个子目录（否则按文件名请求会 404）
+         * 2026-12-03：音频自动命中 audio/vocals 后同样必须传 subUri。
+         * 老板 12:44 日志里 viz ERR Unable to decode audio data 就是这个：
+         * 索引扫的是根目录（只有两个文件夹），wav 一个都没进索引，
+         * 页面按 seg001_vocals.wav 请求得 404，拿到的 "not found" 自然解不了码。
+         * 11:14 那轮是手动选 audio/vocals，folderUri 本身就是正确层，所以没暴露。 */
         var args = { uri: S.meta.folderUri };
         if (S.meta.usedClips && S.meta.clipsUri) args.subUri = S.meta.clipsUri;
+        else if (S.meta.audioUri) args.subUri = S.meta.audioUri;
         return p.start(args).then(function (r) {
             S.serverPort = r.port;
         });
@@ -2508,7 +2524,7 @@ function hasMerge(seg) {
         if (!S.meta || S.meta.mode !== 'audio') { toast('\u8bf4\u8bdd\u4eba\u7ed1\u5b9a\u53ea\u7528\u4e8e\u97f3\u9891\u5de5\u7a0b'); return; }
         var anchors = S.meta.segAnchors || {};
         if (!Object.keys(anchors).length) {
-            toast('\u8fd8\u6ca1\u6709\u5207\u5206\u6e05\u5355\u951a\u70b9\uff0c\u5148\u7528\u300c\U0001F4CB \u6e05\u5355\u300d\u5173\u8054\u4e00\u4e0b');
+            toast('\u8fd8\u6ca1\u6709\u5207\u5206\u6e05\u5355\u951a\u70b9\uff0c\u5148\u7528\u300c\uD83D\uDCCB \u6e05\u5355\u300d\u5173\u8054\u4e00\u4e0b');
             return;
         }
         var map = L.loadSpeakerMap(S.project);
@@ -2542,7 +2558,15 @@ function hasMerge(seg) {
         var cards = currentCards();
 
         if (!cards.length) {
-            body.appendChild(el('div', 'cgm-empty', '\u672c\u5de5\u7a0b\u8fd8\u6ca1\u6709\u89d2\u8272\u5361\u3002\u5148\u7528 \U0001F3AD \u9009\u4e00\u4e2a\u89d2\u8272\u5e93'));
+            /* 空态必须说清「你有没有卡组」，而不只是一句「没卡」。
+             * 老板 2026-12-03：建过角色库，工程没关联，界面说「本工程还没有角色卡」。 */
+            var grpN = 0;
+            try { grpN = (window.CCG && window.CCG.list ? window.CCG.list().length : 0); } catch (e0) { }
+            var msg = grpN > 0
+                ? ('\u4f60\u6709 ' + grpN + ' \u5957\u5361\u7ec4\uff0c\u4f46\u90fd\u662f\u7a7a\u7684\u3002\u5148\u7528 \uD83C\uDFAD \u5f80\u5361\u7ec4\u91cc\u6dfb\u52a0\u89d2\u8272')
+                : ('\u8fd8\u6ca1\u6709\u4efb\u4f55\u5361\u7ec4\u3002\u5148\u7528 \uD83C\uDFAD \u65b0\u5efa\u4e00\u4e2a\u89d2\u8272\u5e93\u5e76\u6dfb\u52a0\u89d2\u8272');
+            body.appendChild(el('div', 'cgm-empty', msg));
+            dlog('speaker sheet 空: groups=' + grpN + ' ref=' + (S.meta && S.meta.charGroupRef ? 'yes' : 'no'));
             return;
         }
 
@@ -2680,13 +2704,46 @@ function hasMerge(seg) {
         return n;
     }
 
-    /* 当前工程可用角色卡（卡组优先，回退本工程卡） */
+    /*
+     * 解析本工程应用哪套卡组（2026-12-03）
+     *
+     * 老板报「还是没有角色信息」：他建过角色库，但工程没关联 charGroupRef，
+     * 旧逻辑直接回退到本工程旧键（空），界面说「还没有角色卡」——
+     * 全局明明有卡，界面说没有。与上一轮 spkmap 同类：读错了源。
+     *
+     * 按可靠性依次：指定的组 → 全局唯一非空组 → 本工程旧键。
+     * 选中后顺手写回 charGroupRef，下次就不用猜了。
+     */
+    function resolveCardGroup() {
+        try {
+            if (!window.CCG) return null;
+            var ref = S.meta && S.meta.charGroupRef;
+            if (ref) {
+                var g = window.CCG.get(ref);
+                if (g) return g;
+            }
+            var groups = window.CCG.list() || [];
+            var nonEmpty = groups.filter(function (x) {
+                return x && x.data && x.data.cards && x.data.cards.length > 0;
+            });
+            if (nonEmpty.length === 1) {
+                var pick = nonEmpty[0];
+                if (S.meta) {
+                    S.meta.charGroupRef = pick.id;
+                    try { L.saveMeta(S.meta); } catch (e1) { }
+                    dlog('charGroup 自动关联：' + (pick.name || pick.id) +
+                        '（全局唯一非空卡组，原未指定）');
+                }
+                return pick.data;
+            }
+            return null;
+        } catch (e) { return null; }
+    }
+
     function currentCards() {
         try {
-            if (window.CCG && S.meta && S.meta.charGroupRef) {
-                var g = window.CCG.get(S.meta.charGroupRef);
-                if (g && g.data && g.data.cards) return g.data.cards;
-            }
+            var g = resolveCardGroup();
+            if (g && g.cards) return g.cards;
             return (L.loadChars(S.project) || {}).cards || [];
         } catch (e) { return []; }
     }
