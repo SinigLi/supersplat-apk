@@ -1311,7 +1311,9 @@ function hasMerge(seg) {
 
         var roleSel = document.createElement('select');
         var taNew = document.createElement('textarea');
-        var cbRegen = document.createElement('input');
+        /* v95：「需要重新生成音频」复选框已删。
+         * 老板定的默认规则：打了角色标签 / 改了替换台词 → 这段就要重新生成，
+         * PC 脚本按规则推断，移动端不再让人手动勾。 */
 
         function paintRanges() {
             rangeBox.innerHTML = '';
@@ -1375,16 +1377,21 @@ function hasMerge(seg) {
         taNew.setAttribute('rows', '3');
         taNew.className = 'avs-ta';
         textBox.appendChild(taNew);
-        var regenLab = el('label', 'avs-regen');
-        cbRegen.type = 'checkbox';
-        regenLab.appendChild(cbRegen);
-        regenLab.appendChild(document.createTextNode('\u9700\u8981\u91CD\u65B0\u751F\u6210\u97F3\u9891'));
-        textBox.appendChild(regenLab);
         body.appendChild(textBox);
+
+        /* v95：使用说明（老板要求页面里写清规则） */
+        var tip = el('div', 'avs-sec');
+        tip.style.cssText = 'font-size:10.5px;color:#6b7688;line-height:1.7;' +
+            'background:rgba(255,255,255,.04);border-radius:8px;padding:8px 10px';
+        tip.innerHTML =
+            '\u2139\uFE0F \u4F7F\u7528\u8BF4\u660E\uFF1A' +
+            '\u2460 \u6BB5\u5185\u8981\u533A\u5206\u4E0D\u540C\u89D2\u8272\uFF0C\u5148\u70B9\u5206\u5272\u70B9\u5207\u5F00\uFF0C\u518D\u9010\u4E2A\u533A\u95F4\u9009\u4EBA\u3002' +
+            '\u2461 \u53EA\u8981\u7ED9\u533A\u95F4\u6253\u4E86\u89D2\u8272\u6807\u7B7E\u3001\u6216\u586B\u4E86\u66FF\u6362\u53F0\u8BCD\uFF0C\u4FDD\u5B58\u540E\u8FD9\u6BB5\u5C31\u4F1A\u88AB\u8BB0\u4E3A\u300C\u9700\u8981\u91CD\u65B0\u751F\u6210\u97F3\u9891\u300D\uFF08\u4E0D\u9700\u8981\u624B\u52A8\u52FE\u9009\uFF09\u3002' +
+            '\u2462 \u5E76\u5165\u524D\u6BB5\u7684\u6BB5\u4E0D\u6253\u6807\u3001\u4E0D\u89E6\u53D1\u91CD\u65B0\u751F\u6210\u3002';
+        body.appendChild(tip);
 
         var m0 = L.segCharRef(S.marks, seg);
         taNew.value = (m0 && m0.text_new) || '';
-        cbRegen.checked = !!(m0 && m0.regen);
 
         function syncEditor() { paintRoles(); paintRanges(); }
 
@@ -1415,12 +1422,15 @@ function hasMerge(seg) {
             var m = L.segCharRef(S.marks, seg);
             if (m) {
                 if (taNew.value.trim()) m.text_new = taNew.value; else delete m.text_new;
-                if (cbRegen.checked) m.regen = true; else delete m.regen;
-            } else if (taNew.value.trim() || cbRegen.checked) {
+                /* v95：regen 自动推导 —— 有角色 或 有替换台词 → 需要。
+                 * 只置位不清位：PC 侧显式写进来的 regen 不被移动端覆盖。 */
+                var hasRole = L.segRangeList(S.marks, seg, dur).length > 0;
+                if (hasRole || taNew.value.trim()) m.regen = true;
+            } else if (taNew.value.trim()) {
                 /* 没有角色但有文本：也要落一条，否则文本丢了 */
                 var e = L.upsertSegCharRef(S.marks, seg, [], { start_seconds: ax.start_seconds, duration: dur });
                 if (taNew.value.trim()) e.text_new = taNew.value;
-                if (cbRegen.checked) e.regen = true;
+                e.regen = true;
             }
             saveAll(false);
             renderList(); renderTicks();
@@ -3002,6 +3012,50 @@ function hasMerge(seg) {
      * \u53ea\u8bfb\u3002\u56de\u7b54\u4e00\u4e2a\u95ee\u9898\uff1a\u8fd9\u4e2a\u8bf4\u8bdd\u4eba\u5230\u5e95\u5305\u542b\u54ea\u51e0\u6bb5\uff0c\u6bcf\u6bb5\u73b0\u5728\u6302\u7684\u662f\u8c01\u3002
      * \u987a\u4fbf\u628a\u300c\u5df2\u5207\u5272\u300d\u300c\u5df2\u5e76\u5165\u524d\u6bb5\u300d\u4e5f\u6807\u51fa\u6765\u2014\u2014\u8fd9\u4e24\u79cd\u72b6\u6001\u76f4\u63a5\u5f71\u54cd
      * \u80fd\u4e0d\u80fd\u6253\u6807\uff0c\u8001\u677f\u770b\u5217\u8868\u65f6\u5c31\u80fd\u4e00\u773c\u53d1\u73b0\u5f02\u5e38\u6bb5\u3002 */
+    /* v95：段列表点击播放。切到目标段 → 没解码过就取流解码 → 从区间起点播。
+     * 只有 Play/Stop 有用户意图，Stop 仅在换段时用于打断上一段。 */
+    function playSegRange(idx, atSec, endSec) {
+        var f = S.files && S.files[idx];
+        if (!f) { toast('找不到这一段'); return; }
+        if (S.meta.mode !== 'audio') return;
+        if (idx !== S.cur) {
+            AU.stop();
+            S.cur = idx;
+            try { renderList(); } catch (e0) { }
+        }
+        var go = function () {
+            try { AU.seek(atSec); } catch (e1) { }
+            AU.play();
+            toast('\u25B6 \u64AD\u653E ' + f.label + ' @ ' + fmt2(atSec) + 's' +
+                (endSec != null ? ' \uFF08\u5230 ' + fmt2(endSec) + 's \u505C\uFF09' : ''));
+        };
+        if (AU.currentName() === f.name && AU.hasBuffer()) { go(); return; }
+        if (S.serverPort <= 0) { toast('音频服务未就绪'); return; }
+        if (vizBusy) { toast('正在解码上一条，稍等'); return; }
+        vizBusy = f.name;
+        toast('解码中\u2026');
+        var url = 'http://127.0.0.1:' + S.serverPort + '/' + encodeURIComponent(f.name);
+        fetch(url).then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.arrayBuffer();
+        }).then(function (buf) {
+            return window.AudioViz.decodeMono(buf);
+        }).then(function (res) {
+            if (vizBusy === f.name) vizBusy = null;
+            if (!res.mono.length) throw new Error('解码为空');
+            var prep = window.AudioViz.prepare(res.mono, res.sr, {});
+            vizCache[f.name] = { mono: res.mono, sr: res.sr, dur: res.dur, segs: prep.segs, scene: prep };
+            vizKeys.push(f.name);
+            while (vizKeys.length > 3) { var oldK = vizKeys.shift(); delete vizCache[oldK]; }
+            if (S.files[S.cur] && S.files[S.cur].name === f.name) apLoad(f.name);
+            go();
+        }).catch(function (e2) {
+            if (vizBusy === f.name) vizBusy = null;
+            dlog('segList play ERR ' + (e2 && e2.message || e2));
+            toast('播放失败：' + (e2 && e2.message || e2));
+        });
+    }
+
     function openSegListSheet(it) {
         var fileOf = {};
         (S.files || []).forEach(function (f) { fileOf[f.label] = f; });
@@ -3037,6 +3091,11 @@ function hasMerge(seg) {
             assigned.forEach(function (r) { byAt[rangeKey(r.at)] = r; });
             var names = assigned.map(function (c) { return c.name || c.cardId; });
 
+            /* v95：老板要「点一下就能听」，光看时间猜不出是谁在说话。
+             * 这里只负责记住点位；真正的取流/解码/播放统一走 playSegRange，
+             * 它内部会切 S.cur、按需解码进 vizCache 再播 —— 段列表本身不碰音频管线。 */
+            var playClicks = [];
+
             var box = el('div');
             box.style.cssText = 'border:1px solid rgba(255,255,255,.12);border-radius:10px;' +
                 'padding:9px 10px;margin-bottom:8px';
@@ -3071,12 +3130,14 @@ function hasMerge(seg) {
             box.appendChild(l1);
 
             /* 区间明细：每个区间一行（无分割点时就一行「整段」） */
+            /* v95：区间行可点播 —— ▶ + 时间 + 角色。播放统一走 playSegRange。 */
             rgs.forEach(function (r) {
                 var at = rangeKey(r.at);
                 var hit = byAt[at];
                 var rowR = el('div');
-                rowR.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:5px;font-size:11px';
-                var tR = el('div', null, fmt2(r.start) + 's' +
+                rowR.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:5px;font-size:11px;' +
+                    'cursor:pointer;padding:3px 4px;border-radius:6px';
+                var tR = el('div', null, '\u25B6 ' + fmt2(r.start) + 's' +
                     (r.end != null && isFinite(r.end) ? ' \u2013 ' + fmt2(r.end) + 's' : ' \u2013 \u7ED3\u5C3E'));
                 tR.style.cssText = 'color:#8b97ad;flex:0 0 auto';
                 rowR.appendChild(tR);
@@ -3084,6 +3145,10 @@ function hasMerge(seg) {
                 wR.style.cssText = 'margin-left:auto;' +
                     (hit && hit.name ? 'color:#9d8fff' : 'color:#6b7688');
                 rowR.appendChild(wR);
+                var atNum = Number(at);
+                var endNum = (r.end != null && isFinite(r.end)) ? Number(r.end) : null;
+                rowR.addEventListener('click', function () { playSegRange(idx, atNum, endNum); });
+                playClicks.push(true);
                 box.appendChild(rowR);
             });
 
