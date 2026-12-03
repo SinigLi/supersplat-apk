@@ -240,6 +240,16 @@
 }
 .pj-dbg-log::-webkit-scrollbar { display: none; }
 
+/* 2026-12-03：复制按钮下的状态行。要能看清「复制成功了几行」，
+ * 又不能占地方，所以小字 + 淡色，成功时由 JS 改成带 ✓ 的文案。 */
+.pj-dbg-hint {
+    font-size: 0.7rem;
+    line-height: 1.45;
+    color: #8b97ad;
+    padding: 2px 2px 0;
+    word-break: break-all;
+}
+
 /* v45 新建工程模式三选一（R4） */
 .pj-mode-row {
     display: flex;

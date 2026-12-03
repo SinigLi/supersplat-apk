@@ -3391,6 +3391,12 @@ function hasMerge(seg) {
     function open(projectName) {
         try {
             dlog('build v46');   // 每次打开打版本号：日志与包版本永远对得上
+        /* 2026-12-03（老板要求日志完善）：每次冷启动写一段环境摘要，
+         * 排障时一眼看出「哪台机、哪一版、什么系统」。只在首次 build 写一次。 */
+        if (!window.__dlogSessionDone) {
+            window.__dlogSessionDone = true;
+            try { if (CM.dlogSession) CM.dlogSession('boot'); } catch (e) { }
+        }
             dlog('open(' + projectName + ') meta=' + (L.loadMeta(projectName) ? 'ok' : 'new') +
                 ' folderUri=' + !!(L.loadMeta(projectName) && L.loadMeta(projectName).folderUri));
             build();

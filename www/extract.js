@@ -177,7 +177,7 @@
         dlg.classList.add('open');
     }
 
-    /* ---------- 调试日志弹层（真机排障：查看/导出） ---------- */
+    /* ---------- 调试日志弹层（真机排障：查看/复制/导出） ---------- */
     var dbgDlg, dbgLog;
     function buildDebug() {
         dbgDlg = el('div', 'pj-dlg-mask');
@@ -187,11 +187,17 @@
         box.appendChild(dbgLog);
         var row = el('div', 'pj-dlg-row');
         var rf = el('button', 'pj-dlg-btn', '刷新');
+        var cp = el('button', 'pj-dlg-btn pj-primary', '📋 复制全部');
         var cl = el('button', 'pj-dlg-btn', '清空');
-        var send = el('button', 'pj-dlg-btn pj-primary', '导出日志');
+        var send = el('button', 'pj-dlg-btn', '导出文件');
         var closeBtn = el('button', 'pj-dlg-btn', '关闭');
-        row.appendChild(rf); row.appendChild(cl); row.appendChild(send); row.appendChild(closeBtn);
+        row.appendChild(rf); row.appendChild(cp); row.appendChild(cl);
+        row.appendChild(send); row.appendChild(closeBtn);
         box.appendChild(row);
+        /* 2026-12-03（老板）：导出 txt 分享不到飞书，复制能直接长按粘贴。
+         * 一行状态提示，说清复制结果，不弹 toast 打断看日志。 */
+        var hint = el('div', 'pj-dbg-hint', '点「复制全部」后，长按输入框粘贴到飞书聊天框即可');
+        box.appendChild(hint);
         dbgDlg.appendChild(box);
         document.body.appendChild(dbgDlg);
         function close() { dbgDlg.classList.remove('open'); }
@@ -201,10 +207,41 @@
         async function refresh() {
             var p = P();
             if (!p) { dbgLog.textContent = '（DebugLog 插件不可用——请在 APK 内使用）'; return; }
-            try { var r = await p.read(); dbgLog.textContent = r.text || '（空）'; dbgLog.scrollTop = dbgLog.scrollHeight; }
-            catch (err) { dbgLog.textContent = '读取失败: ' + err; }
+            try {
+                var r = await p.read();
+                var text = (r && r.text) || '';
+                dbgLog.textContent = text || '（空）';
+                dbgLog.scrollTop = dbgLog.scrollHeight;
+                /* 头部摘要：多少行、多少字节，一眼看出是不是空日志 */
+                var lines = text ? text.split('\n').length : 0;
+                hint.textContent = text
+                    ? ('共 ' + lines + ' 行 / ' + text.length + ' 字符；点「复制全部」后长按输入框粘贴到飞书')
+                    : '点「复制全部」后，长按输入框粘贴到飞书聊天框即可';
+            } catch (err) { dbgLog.textContent = '读取失败: ' + err; }
         }
         rf.addEventListener('click', refresh);
+
+        /* 复制全部：先试原生剪贴板（真机最稳），不行再走 Web 降级 */
+        cp.addEventListener('click', async function () {
+            var text = dbgLog.textContent || '';
+            if (!text || text === '（空）') { hint.textContent = '日志是空的，没东西可复制'; return; }
+            var p = P();
+            if (p && p.copy) {
+                try {
+                    var r = await p.copy({ text: text });
+                    hint.textContent = '✓ 已复制 ' + ((r && r.lines) || 0) + ' 行，去飞书长按粘贴';
+                    return;
+                } catch (e) {
+                    /* 落到 Web 降级 */
+                }
+            }
+            webCopy(text, function (how) {
+                hint.textContent = '✓ 已复制（' + how + '），去飞书长按粘贴';
+            }, function () {
+                hint.textContent = '✗ 复制失败：请点「导出文件」再用其他方式发';
+            });
+        });
+
         cl.addEventListener('click', async function () { var p = P(); if (p) { await p.clear(); await refresh(); } });
         send.addEventListener('click', async function () {
             var p = P();
@@ -212,11 +249,41 @@
             try {
                 var r = await p.send();
                 if (r && r.cancelled) return;
-                dbgLog.textContent += '\n[已导出] ' + (r && r.dest || '') + ' (' + (r && r.bytes || 0) + ' B)\n把保存的 moyutai-debug.log 通过飞书发我。';
-                dbgLog.scrollTop = dbgLog.scrollHeight;
-            } catch (err) { dbgLog.textContent += '\n导出失败: ' + err; }
+                hint.textContent = '已导出到 ' + ((r && r.dest) || '') + '（' + ((r && r.bytes) || 0) + ' B）';
+            } catch (err) { hint.textContent = '导出失败: ' + err; }
         });
         return refresh;
+    }
+
+    /* Web 剪贴板降级（与 boot-diag 同法，但这里不依赖它是否加载） */
+    function webCopy(text, okCb, failCb) {
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(function () { okCb('clipboard'); },
+                    function () { legacy(); });
+                return;
+            }
+        } catch (e) { }
+        legacy();
+        function legacy() {
+            try {
+                var ta = document.createElement('textarea');
+                ta.value = text;
+                ta.setAttribute('readonly', 'readonly');
+                ta.style.position = 'fixed';
+                ta.style.top = '0'; ta.style.left = '0';
+                ta.style.width = '1px'; ta.style.height = '1px';
+                ta.style.opacity = '0';
+                document.documentElement.appendChild(ta);
+                ta.focus(); ta.select();
+                try { ta.setSelectionRange(0, text.length); } catch (e2) { }
+                var ok = false;
+                try { ok = document.execCommand('copy'); } catch (e3) { ok = false; }
+                document.documentElement.removeChild(ta);
+                if (ok) { okCb('execCommand'); return; }
+            } catch (e4) { }
+            failCb();
+        }
     }
     var dbgRefresh = null;
     function debugOpen() {

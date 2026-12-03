@@ -1,6 +1,8 @@
 package com.sinigli.supersplat;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -32,6 +34,8 @@ import java.util.Date;
  * read()       → 读回全文（调试弹层展示）
  * clear()      → 清空
  * send()       → SAF CREATE_DOCUMENT 用户挑位置导出（默认 moyutai-debug.log）→ 飞书发回
+ * copy()       → 整段日志写进系统剪贴板（老板 2026-12-03：导出 txt 分享不到飞书，
+ *                 复制能直接长按粘贴到飞书聊天框）
  *
  * release 版隐藏「🐞 日志」按钮（老板确认的工作流），插件本体保留无害。
  */
@@ -47,10 +51,25 @@ public class DebugLogPlugin extends Plugin {
         return new File(dir, "debug.log");
     }
 
+    private static final long MAX_LOG_BYTES = 2L * 1024 * 1024;
+
+    /* 2026-12-03：日志轮转。以前只追加不设上限，连着开几天就能到几十 MB，
+     * 真要查问题时全是被冲掉之后剩下的尾巴。超 2MB 搬一份旧的留底。 */
+    private void rotateIfNeeded(File f) {
+        try {
+            if (f.exists() && f.length() > MAX_LOG_BYTES) {
+                File old = new File(f.getParentFile(), "debug.1.log");
+                if (old.exists()) old.delete();
+                f.renameTo(old);
+            }
+        } catch (Exception ignore) { }
+    }
+
     @PluginMethod
     public void append(PluginCall call) {
         String text = call.getString("text", "");
         Context ctx = getContext();
+        rotateIfNeeded(logFile(ctx));
         try (FileOutputStream fos = new FileOutputStream(logFile(ctx), true)) {
             String line = new SimpleDateFormat("MM-dd HH:mm:ss.SSS").format(new Date())
                     + " " + text + "\n";
@@ -88,6 +107,38 @@ public class DebugLogPlugin extends Plugin {
             call.resolve(res);
         } catch (Exception e) {
             call.reject("read failed: " + e.getMessage());
+        }
+    }
+
+    /* 2026-12-03（老板）：导出 txt 分享不到飞书，复制按钮更直接。
+     * 走系统剪贴板，长按即可粘贴到任何输入框。 */
+    @PluginMethod
+    public void copy(PluginCall call) {
+        String text = call.getString("text");
+        Context ctx = getContext();
+        try {
+            StringBuilder sb = new StringBuilder();
+            if (text != null && !text.isEmpty()) {
+                sb.append(text);
+            } else {
+                /* 没传就用文件全文，省得 JS 层再读一遍 */
+                try (BufferedReader r = new BufferedReader(
+                        new InputStreamReader(new FileInputStream(logFile(ctx)), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line).append('\n');
+                }
+            }
+            String payload = sb.toString();
+            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null) { call.reject("剪贴板不可用"); return; }
+            cm.setPrimaryClip(ClipData.newPlainText("moyutai-debug", payload));
+            JSObject res = new JSObject();
+            res.put("ok", true);
+            res.put("bytes", payload.getBytes(StandardCharsets.UTF_8).length);
+            res.put("lines", payload.isEmpty() ? 0 : payload.split("\n", -1).length);
+            call.resolve(res);
+        } catch (Exception e) {
+            call.reject("copy failed: " + e.getMessage());
         }
     }
 

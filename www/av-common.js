@@ -20,9 +20,49 @@
             if (p && p.append) {
                 // v45f 修复：v45e 传了裸字符串，原生 call.getString("text") 拿到空 → 日志全是空行
                 var r = p.append({ text: '[av] ' + msg });
-                if (r && r.catch) r.catch(function () { });
+                if (r && r.catch) r.catch(function (err) {
+                    /* 2026-12-03：以前这里静默吞掉。日志写不进去本身就是排障信息，
+                     * 至少在控制台留一句，不至于「日志怎么没了」无从查起。 */
+                    try { console.warn('[dlog] 写入失败: ' + (err && (err.message || err.clone ? '' : err) || err)); } catch (e2) { }
+                });
+            } else {
+                /* 没有 DebugLog 插件时也要留痕，避免整个日志系统形同虚设 */
+                try { console.log('[av] ' + msg); } catch (e3) { }
             }
         } catch (e) { }
+    }
+
+    /* 会话启动摘要（2026-12-03 老板要求「日志完善一点」）。
+     * 排障时最常缺的三件事：哪一版、什么设备、状态从哪来。
+     * 每次冷启动写一次，和具体操作日志混在一起也好认。 */
+    function dlogSession(extra) {
+        try {
+            var cap = window.Capacitor;
+            var ver = (cap && cap.Plugins && cap.Plugins.App && cap.Plugins.App.getInfo) ? '' : '';
+            var nav = window.navigator || {};
+            var scr = window.screen || {};
+            var dpr = window.devicePixelRatio || 1;
+            var ua = String(nav.userAgent || '');
+            /* UA 太长，只留能定型号的那几段 */
+            var model = (ua.match(/Android[^;]*;\s*([^;)]+)/) || [])[1] || '';
+            var android = (ua.match(/Android\s+([\d.]+)/) || [])[1] || '';
+            var chrome = (ua.match(/Chrome\/([\d.]+)/) || [])[1] || '';
+            var parts = [
+                '===== 会话开始 =====',
+                'ver=' + (window.__APP_VER || '?') + (ver ? (' app=' + ver) : ''),
+                'device=' + (model || '?') + ' android=' + (android || '?') + ' webview=' + (chrome || '?'),
+                'screen=' + (scr.width || 0) + 'x' + (scr.height || 0) + ' dpr=' + dpr,
+                'lang=' + (nav.language || '?') + ' online=' + (nav.onLine !== false),
+                'tz=' + (function () {
+                    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || '?'; } catch (e) { return '?'; }
+                })()
+            ];
+            if (extra) parts.push('extra=' + extra);
+            parts.push('===================');
+            dlog(parts.join(' | '));
+        } catch (e) {
+            dlog('dlogSession failed: ' + (e && e.message || e));
+        }
     }
 
     /* ---------- 原生插件 ---------- */
@@ -72,6 +112,7 @@
 
     window.__avCommon = {
         dlog: dlog,
+        dlogSession: dlogSession,
         ms: ms,
         savePlug: savePlug,
         el: el,
