@@ -94,7 +94,7 @@
     var page, topEl, bodyEl, sideEl, listEl, mainEl, videoEl,
         ovlEl, btnSplit, btnMerge, btnMulti, btnChar, stepVal, fpsBox,
         tlWrap, posEl, tlRange, ticksEl, btnPlay, btnPrev, btnNext,
-        railEl, audioCv, emptyHint, emptyTitle, rebuildHintEl,
+        railEl, audioCv, emptyHint, emptyTitle, emptySub, rebuildHintEl,
         fpsEditing = false;
 
     /* F-03：转发到 av-common.js（toastTimer 一并移交） */
@@ -602,8 +602,10 @@ function build() {
         emptyHint = el('div', 'av-empty');
         emptyTitle = el('div', 'av-empty-t', '还没关联视频文件夹');
         emptyHint.appendChild(emptyTitle);
-        emptyHint.appendChild(el('div', 'av-empty-s', '文件列表由所选文件夹自动生成；已打的标记保存在本机不会丢'));
+        emptySub = el('div', 'av-empty-s', '文件列表由所选文件夹自动生成；已打的标记保存在本机不会丢');
+        emptyHint.appendChild(emptySub);
         var reAuth = el('button', 'av-empty-btn', '📂 选择视频文件夹');
+        reAuth.id = 'avEmptyPick';
         reAuth.addEventListener('click', pickFolder);
         emptyHint.appendChild(reAuth);
         mainEl.appendChild(emptyHint);
@@ -3442,9 +3444,24 @@ function hasMerge(seg) {
                     toast('目录授权失效或不可读：请重新选择文件夹');
                 });
             } else {
-                emptyTitle.textContent = S.meta.folderName ? '目录「' + S.meta.folderName + '」的授权已失效，重新选一次即可' : '还没关联视频文件夹';
+                /* 修复（2026-12-03）：以前不分模式，音频工程也说「选视频文件夹」，
+                 * 老板看到的就是这个。音频说音频，并且把该选哪一层说清楚。 */
+                var isAudio = !!(S.meta && S.meta.mode === 'audio');
+                if (S.meta.folderName) {
+                    emptyTitle.textContent = '目录「' + S.meta.folderName + '」的授权已失效，重新选一次即可';
+                } else {
+                    emptyTitle.textContent = isAudio ? '还没关联音频文件夹' : '还没关联视频文件夹';
+                }
+                if (emptySub) {
+                    emptySub.textContent = isAudio
+                        ? '选 audio/vocals 那一层（里面是 seg001_vocals.wav 这类）；选工程根目录也行，工程会自己找 audio/'
+                        : '文件列表由所选文件夹自动生成；已打的标记保存在本机不会丢';
+                }
+                var pickBtn = document.getElementById('avEmptyPick');
+                if (pickBtn) pickBtn.textContent = isAudio ? '📂 选择音频文件夹' : '📂 选择视频文件夹';
                 emptyHint.style.display = 'flex';
-                dlog('empty ui shown (无关联文件夹)');
+                dlog('empty ui shown (无关联文件夹) mode=' + (S.meta && S.meta.mode) +
+                    ' hasFolderName=' + !!S.meta.folderName);
             }
         } catch (e) {
             // 静默失败终结者：打开过程任何异常都直接告诉老板 + 落日志

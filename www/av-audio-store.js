@@ -301,6 +301,15 @@
             iText = col('台词', 'text', 'line');
         if (iStart < 0) return { ok: false, reason: 'CSV 缺「起点秒」列', anchors: {} };
 
+        /* 修复（2026-12-03 老板真机）：一个文件都没有时，报「清单不属于本工程」是误导。
+         * 真正原因是工程没关联文件夹，不是清单错。两种情况要分开说。 */
+        if (!files || !files.length) {
+            return {
+                ok: false,
+                reason: '当前工程还没有文件——请先选一个文件夹（音频选 audio/vocals 那一层），再关联清单',
+                anchors: {}
+            };
+        }
         var byName = {};
         (files || []).forEach(function (f) {
             byName[f.name.replace(/\.[^.]+$/, '')] = f;      /* 去扩展名，和导出 target 口径一致 */
