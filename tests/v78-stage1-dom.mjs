@@ -116,13 +116,22 @@ try {
             for (var i = 0; i < 30; i++) { await new Promise(function(r){ setTimeout(r, 50); }); if (document.querySelector('.cgm-sheet')) break; }
             var sheet = document.querySelector('.cgm-sheet');
             if (!sheet) return 'ERR no sheet';
+            /* v92：角色已改成下拉（.avs-addsel），先选一项触发 change；
+             * 剩下的 checkbox 只有「需要重新生成音频」一个。 */
+            var selRole = sheet.querySelector('select.avs-addsel');
+            if (!selRole) return 'ERR no role select in sheet';
+            var pick = null;
+            for (var si = 1; si < selRole.options.length; si++) {
+                if (selRole.options[si].value) { pick = selRole.options[si].value; break; }
+            }
+            if (!pick) return 'ERR role select has no option';
+            selRole.value = pick;
+            selRole.dispatchEvent(new Event('change'));
+            var chipsNow = sheet.querySelectorAll('.avs-chip').length;
+            if (!chipsNow) return 'ERR chip not rendered after select';
             var cb = sheet.querySelectorAll('input[type=checkbox]');
-            /* 第一个是角色，最后一个是「重新生成」 */
-            if (cb.length < 2) return 'ERR no cards in sheet';
-            cb[0].checked = true;
-            cb[0].dispatchEvent(new Event('change'));
-            var regen = cb[cb.length - 1];
-            regen.checked = true; regen.dispatchEvent(new Event('change'));
+            var regen = cb.length ? cb[cb.length - 1] : null;
+            if (regen) { regen.checked = true; regen.dispatchEvent(new Event('change')); }
             var ta = sheet.querySelector('textarea');
             var hasTa = !!ta;
             if (ta) { ta.value = '改好的台词'; }

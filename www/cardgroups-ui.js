@@ -91,6 +91,33 @@
         '.wd-chip button{border:none;background:none;color:#8b98ad;font-size:12px;padding:0}',
         '.wd-empty{font-size:12px;color:#8b98ad;padding:4px 0 8px}',
         '.cgm-empty{font-size:13px;color:#8b98ad;text-align:center;padding:24px 0}',
+        /* v89 段打标面板：已选芯片 + 下拉添加（老板：原来复选框太丑） */
+        '.avs-sec{background:#11151d;border:1px solid #222a3a;border-radius:14px;padding:12px;margin-bottom:10px}',
+        '.avs-pickhead{display:flex;align-items:center;gap:8px;margin-bottom:10px}',
+        '.avs-picklabel{font-size:13px;font-weight:700;color:#c3cbd8}',
+        '.avs-pickcnt{font-size:11px;color:#9d8fff;background:rgba(124,108,240,.16);border-radius:8px;padding:2px 8px}',
+        '.avs-spk{font-size:11px;color:#8b98ad;margin-left:auto;background:#182031;border-radius:8px;padding:2px 8px}',
+        '.avs-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:32px}',
+        '.avs-chip-empty{font-size:12px;color:#7d8698;padding:7px 0}',
+        '.avs-chip{display:inline-flex;align-items:center;gap:7px;background:#182031;border:1px solid #2a3345;border-radius:20px;padding:4px 5px 4px 4px}',
+        '.avs-chip-ava{width:26px;height:26px;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;background:linear-gradient(135deg,#7c6cf0,#5a8df0);flex-shrink:0}',
+        '.avs-chip-name{font-size:13px;color:#e6eef9;max-width:32vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.avs-chip-x{border:none;background:transparent;color:#8b98ad;font-size:12px;width:20px;height:20px;border-radius:10px;line-height:1;padding:0;flex-shrink:0}',
+        '.avs-chip-x:active{background:#2a3345;color:#e05a5a}',
+        '.avs-addrow{display:flex;gap:8px;align-items:center}',
+        '.avs-selwrap{position:relative;flex:1;min-width:0}',
+        '.avs-selwrap:after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;' +
+            'border-right:1.5px solid #8b98ad;border-bottom:1.5px solid #8b98ad;' +
+            'transform:translateY(-70%) rotate(45deg);pointer-events:none}',
+        '.avs-addsel{width:100%;box-sizing:border-box;appearance:none;-webkit-appearance:none;background:#182031;border:1px solid #2a3345;border-radius:10px;color:#e6eef9;font-size:14px;padding:11px 32px 11px 12px}',
+        '.avs-addsel:focus{outline:none;border-color:#7c6cf0}',
+        '.avs-addbtn{border:none;border-radius:10px;background:#7c6cf0;color:#fff;font-size:13px;font-weight:600;padding:11px 14px;flex-shrink:0}',
+        '.avs-addbtn[disabled]{background:#2a3345;color:#7d8698}',
+        '.avs-lab{font-size:12px;color:#9aa4b6;margin:0 0 6px}',
+        '.avs-src{background:#182031;border-radius:10px;padding:9px 11px;font-size:12px;color:#c3cbd8;margin-bottom:12px;line-height:1.5}',
+        '.avs-ta{width:100%;box-sizing:border-box;background:#182031;color:#e6eef9;border:1px solid #2a3345;border-radius:10px;padding:10px 11px;font-size:13px;resize:vertical;min-height:74px;line-height:1.5}',
+        '.avs-ta:focus{outline:none;border-color:#7c6cf0}',
+        '.avs-regen{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12px;color:#c3cbd8}',
     ].join('\n');
     document.head.appendChild(css);
 

@@ -1264,55 +1264,90 @@ function hasMerge(seg) {
 
         var body = mask.querySelector('.cgm-body');
         var wrapStyle = 'padding:0 12px 12px';
+        body.style.paddingTop = '12px';
 
-        var listBox = el('div');
-        listBox.style.cssText = wrapStyle;
-        listBox.appendChild(el('div', null, '本段角色（可多选）')).style.cssText =
-            'color:#9aa4b6;font-size:12px;margin:6px 0';
-        var chosen = {};
-        Object.keys(picked).forEach(function (n) { chosen[n] = true; });
-        cards.cards.forEach(function (c) {
-            var row = el('label');
-            row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid rgba(255,255,255,.06)';
-            var cb = document.createElement('input');
-            cb.type = 'checkbox';
-            cb.checked = !!chosen[c.name];
-            cb.addEventListener('change', function () { chosen[c.name] = cb.checked; });
-            row.appendChild(cb);
-            row.appendChild(el('span', null, c.name));
-            if (c.tag) {
-                var tg = el('span', null, c.tag);
-                tg.style.cssText = 'color:#7d8698;font-size:11px';
-                row.appendChild(tg);
-            }
-            listBox.appendChild(row);
-        });
+        /* v92（老板 2026-12-03 18:18）：原先是每角色一个复选框，界面丑且不好选。
+         * 改成：已选角色用 chip 展示（点 ✕ 移除），新增走一个下拉框。 */
+        var listBox = el('div', 'avs-sec');
+        var pickHead = el('div', 'avs-pickhead');
+        var pickLab = el('div', 'avs-picklabel', '\uD83C\uDFAD \u672C\u6BB5\u89D2\u8272');
+        pickHead.appendChild(pickLab);
+        listBox.appendChild(pickHead);
+
+        var chips = el('div', 'avs-chips');
+        listBox.appendChild(chips);
+
+        var addRow = el('div', 'avs-addrow');
+        var selWrap = el('div', 'avs-selwrap');
+        var selRole = document.createElement('select');
+        selRole.className = 'avs-addsel';
+        selWrap.appendChild(selRole);
+        addRow.appendChild(selWrap);
+        listBox.appendChild(addRow);
         body.appendChild(listBox);
+
+        var roleNames = [];
+        Object.keys(picked).forEach(function (n) { roleNames.push(n); });
+
+        function paintRoles() {
+            chips.innerHTML = '';
+            if (!roleNames.length) {
+                chips.appendChild(el('div', 'avs-chip-empty',
+                    '\u8FD8\u6CA1\u9009\u89D2\u8272\uFF0C\u7528\u4E0B\u65B9\u4E0B\u62C9\u6DFB\u52A0'));
+            } else {
+                roleNames.forEach(function (nm) {
+                    var c = chips.appendChild(el('span', 'avs-chip'));
+                    c.appendChild(el('span', 'avs-chip-ava', nm.slice(0, 1)));
+                    c.appendChild(el('span', 'avs-chip-name', nm));
+                    var x = el('button', 'avs-chip-x', '\u2715');
+                    x.addEventListener('click', function () {
+                        roleNames = roleNames.filter(function (q) { return q !== nm; });
+                        paintRoles();
+                    });
+                    c.appendChild(x);
+                });
+            }
+            /* 下拉只列还没选的 */
+            selRole.innerHTML = '';
+            var o0 = document.createElement('option');
+            o0.value = '';
+            o0.textContent = roleNames.length ? '\uFF0B \u7EE7\u7EED\u6DFB\u52A0\u89D2\u8272\u2026'
+                                              : '\uFF0B \u9009\u62E9\u89D2\u8272\u2026';
+            selRole.appendChild(o0);
+            cards.cards.forEach(function (cd) {
+                if (roleNames.indexOf(cd.name) >= 0) return;
+                var o = document.createElement('option');
+                o.value = cd.name;
+                o.textContent = cd.name + (cd.tag ? '\uFF08' + cd.tag + '\uFF09' : '');
+                selRole.appendChild(o);
+            });
+            var none = roleNames.length >= cards.cards.length;
+            selRole.disabled = none;
+            if (none) selRole.options[0].textContent = '\u5361\u7EC4\u91CC\u7684\u89D2\u8272\u90FD\u9009\u4E86';
+        }
+        selRole.addEventListener('change', function () {
+            var v = selRole.value;
+            if (v && roleNames.indexOf(v) < 0) roleNames.push(v);
+            paintRoles();
+        });
+        paintRoles();
 
         /* 段级文本：原台词只读（来自 CSV），替换台词可编辑（F-11） */
         var ax = (S.meta.segAnchors || {})[seg] || {};
-        var textBox = el('div');
-        textBox.style.cssText = wrapStyle;
+        var textBox = el('div', 'avs-sec');
         if (ax.text) {
-            var srcLab = el('div', null, '原台词（清单只读）');
-            srcLab.style.cssText = 'color:#9aa4b6;font-size:12px;margin:10px 0 4px';
+            var srcLab = el('div', 'avs-lab', '原台词（清单只读）');
             textBox.appendChild(srcLab);
-            var src = el('div', null, ax.text);
-            src.style.cssText = 'background:rgba(255,255,255,.05);border-radius:8px;padding:8px;font-size:12px;color:#c3cbd8';
-            textBox.appendChild(src);
+            textBox.appendChild(el('div', 'avs-src', ax.text));
         }
-        var newLab = el('div', null, '替换台词');
-        newLab.style.cssText = 'color:#9aa4b6;font-size:12px;margin:10px 0 4px';
-        textBox.appendChild(newLab);
+        textBox.appendChild(el('div', 'avs-lab', '\uD83D\uDCDD \u66FF\u6362\u53F0\u8BCD'));
         var taNew = document.createElement('textarea');
         taNew.value = (cur && cur.text_new) || '';
         taNew.setAttribute('rows', '3');
-        taNew.style.cssText = 'width:100%;box-sizing:border-box;background:rgba(255,255,255,.07);color:#e6ebf2;' +
-            'border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:8px;font-size:12px';
+        taNew.className = 'avs-ta';
         textBox.appendChild(taNew);
 
-        var regenLab = el('label');
-        regenLab.style.cssText = 'display:flex;align-items:center;gap:8px;margin:10px 0 0;font-size:12px;color:#c3cbd8';
+        var regenLab = el('label', 'avs-regen');
         var cbRegen = document.createElement('input');
         cbRegen.type = 'checkbox';
         cbRegen.checked = !!(cur && cur.regen);
@@ -1322,17 +1357,21 @@ function hasMerge(seg) {
         body.appendChild(textBox);
 
         var btns = el('div');
-        btns.style.cssText = 'display:flex;gap:10px;padding:4px 12px 14px';
+        btns.style.cssText = 'display:flex;gap:10px;padding:14px 12px 4px';
         var okB = el('button', 'av-top-btn av-primary', '保存');
         okB.style.flex = '1';
         okB.addEventListener('click', function () {
             var entries = [];
-            cards.cards.forEach(function (c) {
-                if (!chosen[c.name]) return;
-                var e = { cardId: c.id, name: c.name };
-                e.global_desc = (picked[c.name] && cGlobalDescOf(picked[c.name])) || cGlobalDescOf(c) || '';
-                e.prompt_extend = (picked[c.name] && cPromptExtendOf(picked[c.name])) || cPromptExtendOf(c) || '';
-                entries.push(e);
+            roleNames.forEach(function (nm) {
+                var c = null;
+                cards.cards.forEach(function (x) { if (x.name === nm) c = x; });
+                if (!c) return;
+                entries.push({
+                    cardId: c.id,
+                    name: c.name,
+                    global_desc: (picked[nm] && cGlobalDescOf(picked[nm])) || cGlobalDescOf(c) || '',
+                    prompt_extend: (picked[nm] && cPromptExtendOf(picked[nm])) || cPromptExtendOf(c) || ''
+                });
             });
             if (!entries.length) {
                 /* 全不选 = 清空本段标签（与视频侧 v55b 一致：打点保留、角标消失） */
