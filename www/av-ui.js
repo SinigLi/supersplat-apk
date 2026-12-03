@@ -2488,15 +2488,7 @@ function hasMerge(seg) {
         }
 
         /* 取本工程使用的卡组角色列表，供下拉选择 */
-        var cards = (function () {
-            try {
-                if (window.CCG && S.meta.charGroupRef) {
-                    var g = window.CCG.get(S.meta.charGroupRef);
-                    if (g && g.data && g.data.cards) return g.data.cards;
-                }
-                return (L.loadChars(S.project) || {}).cards || [];
-            } catch (e) { return []; }
-        })();
+        var cards = currentCards();
 
         if (!cards.length) {
             body.appendChild(el('div', 'cgm-empty', '\u672c\u5de5\u7a0b\u8fd8\u6ca1\u6709\u89d2\u8272\u5361\u3002\u5148\u7528 \U0001F3AD \u9009\u4e00\u4e2a\u89d2\u8272\u5e93'));
@@ -2555,26 +2547,108 @@ function hasMerge(seg) {
                 doApplySpeaker(it, card, sel, closeMe);
             });
             restoreB.addEventListener('click', function () {
-                if (!it.card) { toast('\u8fd9\u4e2a\u8bf4\u8bdd\u4eba\u8fd8\u6ca1\u7ed1\u5b9a\u8fc7'); return; }
-                doRestoreSpeaker(it, closeMe);
+                var tgt = restoreTarget(it);
+                if (!tgt) { toast('\u8fd9\u4e2a\u8bf4\u8bdd\u4eba\u7684\u6bb5\u4e0a\u6ca1\u6709\u53ef\u8fd8\u539f\u7684\u89d2\u8272'); return; }
+                doRestoreSpeaker(it, tgt, closeMe);
             });
 
             btnRow.appendChild(applyB);
             btnRow.appendChild(restoreB);
             row.appendChild(btnRow);
 
-            if (it.card) {
-                var st = el('div', null, '\u5f53\u524d\u5df2\u7ed1\uff1a' + (it.card.name || it.card.cardId));
+            /* 状态显示必须以 marks 为准。
+             * map 是 App 本地 localStorage，不随打标包走；PC 侧重映射后重载，
+             * marks 里还绑着卡，map 却已经不认识这个工程了。
+             * 以 map 为准会让界面说「未绑定」而数据里实际绑着——
+             * 那不只是显示错，还会让「还原」按钮变成死的。 */
+            var bound = boundInfo(it);
+            if (bound.n > 0) {
+                var st = el('div', null, '\u5f53\u524d\u5df2\u7ed1\uff1a' + (bound.name || bound.cardId) +
+                    '\uff08' + bound.n + '/' + it.segs.length + ' \u6bb5\uff09');
                 st.style.cssText = 'font-size:11px;color:#9d8fff;margin-top:6px';
                 row.appendChild(st);
+                /* 手改过某段导致与 map 不一致时告知，不静默 */
+                if (bound.other > 0) {
+                    var mix = el('div', null, '\u5176\u4f59 ' + bound.other + ' \u6bb5\u5df2\u6539\u6210\u5176\u4ed6\u89d2\u8272\u6216\u6e05\u7a7a');
+                    mix.style.cssText = 'font-size:11px;color:#ffd37a;margin-top:4px';
+                    row.appendChild(mix);
+                }
             }
             body.appendChild(row);
         });
     }
 
+    /* ---------- 状态反查（QA 2026-12-03 P1）----------
+     *
+     * QA 报：segsBoundTo 写完没人调，而「还原」实际依赖 map。
+     * 但 map 是 App 本地键，不随打标包走。PC 侧重映射后重载，
+     * marks 里还绑着卡，map 却已经不认识这个工程了——
+     * 界面说「未绑定」、「还原」按钮是死的。数据完好，界面说没有。
+     *
+     * 修法：一切以 marks 为准，map 只在名字没地方查时当副本。
+     */
+
+    /* 这个说话人的段上现在实际绑着什么。多数派那个 cardId 就是「当前已绑」。 */
+    function boundInfo(it) {
+        var tally = {};
+        (it.segs || []).forEach(function (seg) {
+            var m = L.segCharRef(S.marks, seg);
+            if (!m || !m.chars || !m.chars.length) return;
+            m.chars.forEach(function (c) {
+                tally[c.cardId] = (tally[c.cardId] || 0) + 1;
+            });
+        });
+        var bestId = null, bestN = -1;
+        Object.keys(tally).forEach(function (id) {
+            if (tally[id] > bestN) { bestN = tally[id]; bestId = id; }
+        });
+        if (!bestId || bestN <= 0) return { n: 0, other: 0, cardId: null, name: '' };
+        var name = '';
+        if (it.card && it.card.cardId === bestId) name = it.card.name;
+        if (!name) {
+            currentCards().forEach(function (c) { if (c.id === bestId) name = c.name; });
+        }
+        return { n: bestN, other: it.segs.length - bestN, cardId: bestId, name: name };
+    }
+
+    /* 还原用哪张卡做匹配依据：优先 marks 里实际多数派，其次 map，都没有返回 null */
+    function restoreTarget(it) {
+        var b = boundInfo(it);
+        if (b.n > 0) return { cardId: b.cardId, name: b.name || '' };
+        if (it.card && it.card.cardId) return { cardId: it.card.cardId, name: it.card.name || '' };
+        return null;
+    }
+
+    /* 会被 apply 压掉的多角色段数。只用于确认框文案。 */
+    function countMultiCardSegs(segs) {
+        var n = 0;
+        (segs || []).forEach(function (seg) {
+            var m = L.segCharRef(S.marks, seg);
+            if (m && m.chars && m.chars.length > 1) n++;
+        });
+        return n;
+    }
+
+    /* 当前工程可用角色卡（卡组优先，回退本工程卡） */
+    function currentCards() {
+        try {
+            if (window.CCG && S.meta && S.meta.charGroupRef) {
+                var g = window.CCG.get(S.meta.charGroupRef);
+                if (g && g.data && g.data.cards) return g.data.cards;
+            }
+            return (L.loadChars(S.project) || {}).cards || [];
+        } catch (e) { return []; }
+    }
+
     function doApplySpeaker(it, card, sel, closeMe) {
         var n = it.count;
-        if (!confirm('\u5c06\u628a \u300c' + it.speaker + '\u300d\u7684 ' + n + ' \u6bb5\u5168\u90e8\u6807\u4e3a\n\u300c' + (card.name || card.cardId) + '\u300d\n\n\u5df2\u6709\u6807\u6ce8\u7684\u6bb5\u4f1a\u88ab\u8986\u76d6\uff0c\u786e\u8ba4\uff1f')) return;
+        /* QA 2026-12-03 P2：多角色段会被压成单个，确认框必须把后果说出来。
+         * 尤其因为 restore 特意保护多角色段，apply 却会把它抹掉——
+         * 两个动作对同一结构相反策略，界面不说明，用户会觉得「刚加的角色被吃了」。 */
+        var multi = countMultiCardSegs(it.segs);
+        var warn = '\n\n\u5df2\u6709\u6807\u6ce8\u7684\u6bb5\u4f1a\u88ab\u8986\u76d6';
+        if (multi > 0) warn = '\n\n\u5176\u4e2d ' + multi + ' \u6bb5\u5df2\u6709\u591a\u89d2\u8272\u6807\u6ce8\uff0c\u5c06\u88ab\u8986\u76d6\u4e3a\u5355\u4e2a\u89d2\u8272';
+        if (!confirm('\u5c06\u628a \u300c' + it.speaker + '\u300d\u7684 ' + n + ' \u6bb5\u5168\u90e8\u6807\u4e3a\n\u300c' + (card.name || card.cardId) + '\u300d' + warn + '\uff0c\u786e\u8ba4\uff1f')) return;
         var r = L.applySpeaker(S.marks, S.meta.segAnchors || {}, it.segs, {
             cardId: card.id, name: card.name,
             global_desc: card.global_desc || card.orig_char_desc || '',
@@ -2596,8 +2670,8 @@ function hasMerge(seg) {
         closeMe();
     }
 
-    function doRestoreSpeaker(it, closeMe) {
-        var r = L.restoreSpeaker(S.marks, S.meta.segAnchors || {}, it.segs, it.card);
+    function doRestoreSpeaker(it, card, closeMe) {
+        var r = L.restoreSpeaker(S.marks, S.meta.segAnchors || {}, it.segs, card);
         var map = L.loadSpeakerMap(S.project);
         delete map[it.speaker];
         L.saveSpeakerMap(S.project, map);

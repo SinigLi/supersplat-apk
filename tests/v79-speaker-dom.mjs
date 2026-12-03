@@ -47,9 +47,16 @@ try {
         const mid = ++id; pend.set(mid, res);
         ws.send(JSON.stringify({ id: mid, method: me, params: pa }));
     });
-    const q = async expr => (await send('Runtime.evaluate', {
-        expression: expr, returnByValue: true, awaitPromise: true
-    })).result?.value;
+    const q = async expr => {
+        const r = await send('Runtime.evaluate', {
+            expression: expr, returnByValue: true, awaitPromise: true
+        });
+        if (r && r.exceptionDetails) {
+            const d = r.exceptionDetails;
+            console.log('  [eval exception] ' + (d.exception && (d.exception.description || d.exception.value) || d.text));
+        }
+        return r.result?.value;
+    };
 
     await send('Runtime.enable');
     await new Promise(r => setTimeout(r, 2200));
@@ -208,6 +215,89 @@ try {
     const RS = restored && restored.startsWith('{') ? JSON.parse(restored) : null;
     check('还原后两段标签都清了', !!(RS && RS.m1 === null && RS.m2 === null), JSON.stringify(RS && [RS.m1, RS.m2]));
     check('还原后映射也清掉', !!(RS && RS.map === null));
+
+    /* ---- 7. QA 2026-12-03 P1 回归：spkmap 丢失（PC 侧重映射后重载）后
+     *        界面必须仍看得见“已绑”，且还原按钮仍能工作。
+     *
+     * 这是 QA 在真实主流程上测出来的：marks 里绑着卡，但 spkmap 是 App 本地键、
+     * 不随打标包走。旧版以 map 为准 → 弹层说未绑、还原是死的。---- */
+    const afterReload = await q(`(async function(){
+      try {
+        var L = window.__avLogic, AV = window.__av;
+        var proj = AV._S.project;
+        /* 造真实状态：两段绑 card-A */
+        L.saveSpeakerMap(proj, { spk1: { cardId:'card-A', name:'阿明' } });
+        var anchors = AV._S.meta.segAnchors || {};
+        L.applySpeaker(AV._S.marks, anchors, ['auto-1','auto-2'], { cardId:'card-A', name:'阿明' });
+        L.saveMarks(proj, AV._S.marks);
+        /* 模拟：PC 侧重映射后重载——spkmap 被清光，marks 留着 */
+        L.saveSpeakerMap(proj, {});
+        await AV.open(proj);
+        await new Promise(function(r){ setTimeout(r, 600); });
+        AV._S.meta.segAnchors = anchors;
+        /* 开弹层看界面 */
+        var btns = [].slice.call(document.querySelectorAll('.av-top-btn'));
+        var hit = btns.filter(function(b){ return /说话人/.test(b.textContent); })[0];
+        hit.click();
+        await new Promise(function(r){ setTimeout(r, 400); });
+        var rows = [].slice.call(document.querySelectorAll('.cgm-sheet.open .cgm-card .cgm-body > div > div')).filter(function(d){ return d.querySelector('select'); });
+        var row = rows.filter(function(r){ return /spk1/.test(r.textContent); })[0];
+        var txt = row ? row.textContent : '';
+        var BOUND_HDR = '\\u5f53\\u524d\\u5df2\\u7ed1';
+        var CNT_PAT = '\\u6bb5';
+        /* 点还原，看能不能真的拉到 */
+        var restored = null;
+        if (row) {
+            var rb = [].slice.call(row.querySelectorAll('button')).filter(function(b){ return /还原/.test(b.textContent); })[0];
+            rb.click();
+            await new Promise(function(r){ setTimeout(r, 400); });
+            restored = { m1: L.segCharRef(AV._S.marks,'auto-1'), m2: L.segCharRef(AV._S.marks,'auto-2') };
+        }
+        return JSON.stringify({
+            rowFound: !!row, txt: txt,
+            sawBound: txt.indexOf('\\u5f53\\u524d\\u5df2\\u7ed1') >= 0,
+            sawCount: txt.indexOf('2/2') >= 0 && txt.indexOf('\\u6bb5') >= 0,
+            restored: restored
+        });
+      } catch (e) { return 'ERR ' + (e && e.stack || e); }
+    })()`);
+    console.log('afterReload:', afterReload);
+    const AR = afterReload && afterReload.startsWith('{') ? JSON.parse(afterReload) : null;
+    check('map 丢失后仍显示“当前已绑”（以 marks 为准）', !!(AR && AR.sawBound), String(afterReload).slice(0, 200));
+    check('“已绑 N/M 段”计数正确', !!(AR && AR.sawCount), String(AR && AR.txt).slice(0, 120));    check('map 丢失后还原仍能拉起', !!(AR && AR.restored && AR.restored.m1 === null && AR.restored.m2 === null),
+        JSON.stringify(AR && AR.restored && [AR.restored.m1, AR.restored.m2]));
+
+    /* ---- 8. QA 2026-12-03 P2：apply 压掉多角色段时，确认框必须报出数量 ---- */
+    const multiWarn = await q(`(async function(){
+        var L = window.__avLogic, AV = window.__av;
+        var proj = AV._S.project;
+        /* 造一个多角色段：auto-1 挂 card-A + card-X */
+        L.upsertSegCharRef(AV._S.marks, 'auto-1', [{cardId:'card-A',name:'阿明'},{cardId:'card-X',name:'路人'}], null);
+        L.saveMarks(proj, AV._S.marks);
+        var anchors = AV._S.meta.segAnchors || {};
+        L.applySpeaker(AV._S.marks, anchors, ['auto-2'], { cardId:'card-A', name:'阿明' });
+        var orig = window.confirm, seen = '';
+        window.confirm = function(m){ seen = m; return false; };
+        var btns = [].slice.call(document.querySelectorAll('.av-top-btn'));
+        var hit = btns.filter(function(b){ return /说话人/.test(b.textContent); })[0];
+        hit.click();
+        await new Promise(function(r){ setTimeout(r, 400); });
+        var rows = [].slice.call(document.querySelectorAll('.cgm-sheet.open .cgm-card .cgm-body > div > div')).filter(function(d){ return d.querySelector('select'); });
+        var row = rows.filter(function(r){ return /spk1/.test(r.textContent); })[0];
+        if (!row) { window.confirm = orig; return 'NOROW'; }
+        var sel = row.querySelector('select'); sel.value = 'card-A';
+        var ab = [].slice.call(row.querySelectorAll('button')).filter(function(b){ return /应用/.test(b.textContent); })[0];
+        ab.click();
+        await new Promise(function(r){ setTimeout(r, 300); });
+        window.confirm = orig;
+        /* 关闭弹层 */
+        var x = document.querySelector('.cgm-sheet.open .cgm-x'); if (x) x.click();
+        return JSON.stringify({ msg: seen, warned: seen.indexOf('\\u591a\\u89d2\\u8272') >= 0, countReported: seen.indexOf('1 \\u6bb5') >= 0 });
+    })()`);
+    console.log('multiWarn:', multiWarn);
+    const MW = multiWarn && multiWarn.startsWith('{') ? JSON.parse(multiWarn) : null;
+    check('多角色段被覆盖时确认框说出后果', !!(MW && MW.warned), String(MW && MW.msg).slice(0, 160));
+    check('确认框报出具体段数', !!(MW && MW.countReported), String(MW && MW.msg).slice(0, 160));
 
     /* ---- 6. 视频工程不该出现这个按钮（F-17 零回归） ---- */
     const videoBtn = await q(`(async function(){
