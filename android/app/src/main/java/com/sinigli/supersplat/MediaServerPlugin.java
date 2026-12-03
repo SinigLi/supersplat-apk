@@ -371,6 +371,12 @@ public class MediaServerPlugin extends Plugin {
             String clipsUri = null;
             String clipsName = null;
             int clipsCount = 0;
+            /* 2026-12-03（老板要求）：音频工程选工程根目录就该能用。
+             * 布局是 <根>/audio/vocals/*.wav，媒体在两层之下，JS 层看不到。 */
+            String audioUri = null;
+            String audioName = null;
+            int audioCount = 0;
+            int audioDepth = 0;
 
             for (JSObject o : children) {
                 if (o.optBoolean("dir")) {
@@ -383,6 +389,22 @@ public class MediaServerPlugin extends Plugin {
                         clipsUri = o.optString("uri");
                         clipsName = dname;
                         clipsCount = countMediaIn(treeUri, dname);
+                    }
+                    /* audio/ 里直接有音频 -> 用它；否则看 audio/vocals/ */
+                    if (dname.equalsIgnoreCase("audio") && o.has("uri") && audioUri == null) {
+                        try {
+                            Uri aUri = Uri.parse(o.optString("uri"));
+                            int c1 = countMediaInUri(aUri);
+                            if (c1 > 0) {
+                                audioUri = aUri.toString(); audioName = "audio"; audioCount = c1; audioDepth = 1;
+                            } else {
+                                int c2 = countMediaInChild(aUri, "vocals");
+                                if (c2 > 0) {
+                                    String vUri = childUriOf(aUri, "vocals");
+                                    if (vUri != null) { audioUri = vUri; audioName = "audio/vocals"; audioCount = c2; audioDepth = 2; }
+                                }
+                            }
+                        } catch (Exception ignore) { }
                     }
                     continue;
                 }
@@ -401,6 +423,14 @@ public class MediaServerPlugin extends Plugin {
                 res.put("clipsUri", clipsUri);
                 res.put("clipsName", clipsName);
                 res.put("clipsCount", clipsCount);
+            }
+            /* 2026-12-03：有 audio/ 时一并回传，JS 层音频模式自动用它 */
+            if (audioUri != null) {
+                res.put("hasAudio", true);
+                res.put("audioUri", audioUri);
+                res.put("audioName", audioName);
+                res.put("audioCount", audioCount);
+                res.put("audioDepth", audioDepth);
             }
             call.resolve(res);
         } catch (Exception e) {
@@ -541,6 +571,42 @@ public class MediaServerPlugin extends Plugin {
             res.put("reason", String.valueOf(e.getMessage()));
         }
         call.resolve(res);
+    }
+
+    /** 列任意 document 目录的媒体数（不要求 tree 授权，audio/ 探测用） */
+    private int countMediaInUri(Uri docUri) {
+        try {
+            int c = 0;
+            for (JSObject k : listChildrenRaw(docUri)) {
+                if (k.optBoolean("dir")) continue;
+                if (isMediaName(k.optString("name", ""))) c++;
+            }
+            return c;
+        } catch (Exception ignore) { return 0; }
+    }
+
+    /** docUri 下某子目录里的媒体数 */
+    private int countMediaInChild(Uri docUri, String dirName) {
+        try {
+            for (JSObject k : listChildrenRaw(docUri)) {
+                if (!k.optBoolean("dir")) continue;
+                if (!dirName.equalsIgnoreCase(k.optString("name", ""))) continue;
+                return countMediaInUri(Uri.parse(k.optString("uri")));
+            }
+        } catch (Exception ignore) { }
+        return 0;
+    }
+
+    /** 取 docUri 下某子目录的 document uri */
+    private String childUriOf(Uri docUri, String dirName) {
+        try {
+            for (JSObject k : listChildrenRaw(docUri)) {
+                if (!k.optBoolean("dir")) continue;
+                if (!dirName.equalsIgnoreCase(k.optString("name", ""))) continue;
+                return k.optString("uri");
+            }
+        } catch (Exception ignore) { }
+        return null;
     }
 
     /** 列任意 document 的直接子项（不要求 tree 授权，用于父目录探测） */

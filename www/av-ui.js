@@ -1510,7 +1510,23 @@ function hasMerge(seg) {
                     return { names: n2, sizes: s2, usedClips: true, clipsCount: r.clipsCount };
                 });
             }
-            return { names: names, sizes: sizes, usedClips: false };
+            /* 2026-12-03（老板要求）：音频工程选工程根目录就该能用。
+             * 布局是 <根>/audio/vocals/*.wav，直接列根目录只能看到两个文件夹，
+             * 一个音频都不过滤不出来。原生已帮我们探好（hasAudio/audioUri）。
+             * 优先用它，比让老板去记「该选哪一层」靠谱。 */
+            if (!wantClips && r && r.hasAudio && r.audioUri && r.audioCount > 0 && p.listFilesIn) {
+                dlog('audio/ 自动命中 ' + r.audioName + ' 共 ' + r.audioCount + ' 个音频');
+                S.meta.audioUri = r.audioUri;
+                S.meta.audioName = r.audioName || 'audio';
+                return p.listFilesIn({ uri: r.audioUri }).then(function (ra) {
+                    var na = [];
+                    var sa = {};
+                    (ra.files || []).forEach(function (f) { na.push(f.name); sa[f.name] = f.size; });
+                    return { names: na, sizes: sa, usedClips: false, usedAudio: true,
+                        audioName: r.audioName, hasClips: !!(r && r.hasClips), clipsCount: r && r.clipsCount || 0 };
+                });
+            }
+            return { names: names, sizes: sizes, usedClips: false, hasClips: !!(r && r.hasClips), clipsCount: r && r.clipsCount || 0 };
         }).then(function (picked) {
             S.meta.usedClips = !!picked.usedClips;
             /* v75：没命中 clips/ 就必须把旧值清掉。v74 之前这段在 ensureWriteAccess 里，
@@ -1526,12 +1542,18 @@ function hasMerge(seg) {
             }
             S.files = L.buildFileList(picked.names, S.meta.mode);
             S.files.forEach(function (f) { f.size = picked.sizes[f.name] || 0; });
-            dlog('listFiles n=' + S.files.length + (picked.usedClips ? ' (from clips/)' : ''));
+            dlog('listFiles n=' + S.files.length + (picked.usedClips ? ' (from clips/)' : '') +
+                (picked.usedAudio ? ' (from ' + picked.audioName + ')' : ''));
             if (picked.usedClips) toast('已自动加载 clips/ 里的 ' + S.files.length + ' 个片段');
+            if (picked.usedAudio) toast('已自动找到音频（' + picked.audioName + '）共 ' + S.files.length + ' 个文件');
             if (!S.files.length) {
                 /* 修复：空目录是最难排查的状态——界面看起来“开了工程”，
                  * 实际一个文件没列到。必须把“列了哪个目录、期望什么扩展名”说出来。 */
-                var dgHit = !!(r && r.hasClips);
+                /* ⚠ 2026-12-03：这里原来写的是 `r.hasClips`，但 r 只存在于上一个回调里。
+                 * 空目录时直接 ReferenceError，r is not defined，把整个 refreshFolder 拖崩，
+                 * 老板选根目录就报「选择目录失败：r is not defined」。
+                 * 现在从 picked 里取。 */
+                var dgHit = !!picked.hasClips;
                 var extra = '';
                 if (dgHit && S.meta.mode === 'audio') {
                     extra = '（该目录下只有 clips/ 视频分镜；音频在 audio/vocals/ 里，请直接选那个目录）';
@@ -1539,7 +1561,7 @@ function hasMerge(seg) {
                 toast('目录里没有' + (S.meta.mode === 'audio' ? '音频' : '视频') +
                     '文件' + extra);
                 dlog('listFiles 空结果 mode=' + S.meta.mode +
-                    ' hasClips=' + dgHit + ' clipsCount=' + (r && r.clipsCount) + ' 原文件数=' + ((r && r.files || []).length));
+                    ' hasClips=' + dgHit + ' clipsCount=' + picked.clipsCount);
             }
             renderSideHead();
             /* 阶段 1 / F-18：音频先读 切分清单.csv 拿段锚点，再做 F-19 比对。
