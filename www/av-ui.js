@@ -517,6 +517,12 @@ function build() {
         txBtn.id = 'avTxBtn';
         txBtn.addEventListener('click', function () { showFormatHelp(); });
         topEl.appendChild(txBtn);
+        /* 分镜清单（视频）在音频工程里隐藏。
+         * 两个按钮都叫「清单」但指的是不同东西：
+         * 📋 = 分镜清单.csv（视频分镜），📋 清单 = 切分清单.csv（音频段）。
+         * 同一个屏幕上两个都叫清单，老板会点错。
+         * 用 syncSpeakerBtn 同样的方式按模式挂/摘，避开 build() 读不到 S.meta 的坑。 */
+        sbBtn.setAttribute('data-role', 'storyboard');
         sbBtn.addEventListener('click', function () {
             var p = ms();
             if (!p || !p.pickCsv) { toast('当前环境不支持分镜清单关联'); return; }
@@ -1485,7 +1491,13 @@ function hasMerge(seg) {
              * 无关的 mp4（实测「第八集片段_无字幕.mp4」）。
              * 原生 listFiles 已在有 clips/ 时回传 clipsUri + clipsCount，
              * 这里只要 clips/ 里有媒体就改用它。 */
-            if (r && r.hasClips && r.clipsUri && r.clipsCount > 0 && p.listFilesIn) {
+            /* 修复（2026-12-03 老板真机）：c lips/ 只属于视频工程。
+             * 老板的工程目录同时有 clips/（94 个 mp4）和 audio/vocals/（28 个 wav）。
+             * 原来只要看到 clips/ 就切过去，音频工程也切——切完按音频扩展名过滤得 0 个文件，
+             * segAnchors 一条都挂不上，说话人列表自然是空的。
+             * 所以加 mode 判断：只有视频工程才用 clips/。 */
+            var wantClips = S.meta && S.meta.mode !== 'audio';
+            if (wantClips && r && r.hasClips && r.clipsUri && r.clipsCount > 0 && p.listFilesIn) {
                 dlog('clips/ 命中 ' + r.clipsCount + ' 个媒体，改用子目录 ' + String(r.clipsUri).slice(0, 48));
                 S.meta.clipsUri = r.clipsUri;
                 S.meta.clipsName = r.clipsName || 'clips';
@@ -1515,7 +1527,17 @@ function hasMerge(seg) {
             dlog('listFiles n=' + S.files.length + (picked.usedClips ? ' (from clips/)' : ''));
             if (picked.usedClips) toast('已自动加载 clips/ 里的 ' + S.files.length + ' 个片段');
             if (!S.files.length) {
-                toast('目录里没有' + (S.meta.mode === 'audio' ? '音频' : '视频') + '文件');
+                /* 修复：空目录是最难排查的状态——界面看起来“开了工程”，
+                 * 实际一个文件没列到。必须把“列了哪个目录、期望什么扩展名”说出来。 */
+                var dgHit = !!(r && r.hasClips);
+                var extra = '';
+                if (dgHit && S.meta.mode === 'audio') {
+                    extra = '（该目录下只有 clips/ 视频分镜；音频在 audio/vocals/ 里，请直接选那个目录）';
+                }
+                toast('目录里没有' + (S.meta.mode === 'audio' ? '音频' : '视频') +
+                    '文件' + extra);
+                dlog('listFiles 空结果 mode=' + S.meta.mode +
+                    ' hasClips=' + dgHit + ' clipsCount=' + (r && r.clipsCount) + ' 原文件数=' + ((r && r.files || []).length));
             }
             renderSideHead();
             /* 阶段 1 / F-18：音频先读 切分清单.csv 拿段锚点，再做 F-19 比对。
@@ -1712,6 +1734,11 @@ function hasMerge(seg) {
      * 而且同一个 page 在切换工程时会复用，静态按钮会残留到视频工程里。 */
     var spkBtnEl = null;
     function syncSpeakerBtn() {
+        /* 修复（2026-12-03）：分镜清单按钮只给视频工程。 */
+        try {
+            var sb = document.querySelector('.av-top [data-role="storyboard"]');
+            if (sb) sb.style.display = (S.meta && S.meta.mode === 'audio') ? 'none' : '';
+        } catch (e) { }
         var want = !!(S.meta && S.meta.mode === 'audio');
         if (want && !spkBtnEl) {
             var bar = topEl || document.querySelector('.av-top');
