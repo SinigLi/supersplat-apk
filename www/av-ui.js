@@ -2915,6 +2915,36 @@ function hasMerge(seg) {
           }
           holder.innerHTML = '';
 
+        /* v99：目标语言 = 工程级全局设置，整页一处（老板 10:13）。
+         * 打标页里区间级 target_lang 未单独设置时，回落到这个工程默认。 */
+        function buildLangBar() {
+            var bar = el('div');
+            bar.style.cssText = 'display:flex;align-items:center;gap:8px;margin:2px 2px 10px';
+            var lab = el('div', null, '\uD83C\uDF0D \u76EE\u6807\u8BED\u8A00\uFF08\u5168\u5C40\uFF09');
+            lab.style.cssText = 'font-size:11px;color:#8b97ad;flex:0 0 auto';
+            bar.appendChild(lab);
+            var sel = document.createElement('select');
+            sel.style.cssText = 'flex:1;background:rgba(255,255,255,.07);color:#e6ebf2;' +
+                'border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:7px;font-size:12px';
+            var o0 = document.createElement('option');
+            o0.value = ''; o0.textContent = '\u2014 \u672A\u8BBE\u7F6E \u2014';
+            sel.appendChild(o0);
+            ['\u666E\u901A\u8BDD', '\u56DB\u5DDD\u8BDD', '\u7CA4\u8BED', '\u9655\u897F\u65B9\u8A00', '\u5317\u4EAC\u8BDD', '\u4E1C\u5317\u8BDD', '\u65E5\u8BED', '\u82F1\u8BED', '\u97E9\u8BED'].forEach(function (nm) {
+                var o = document.createElement('option');
+                o.value = nm; o.textContent = nm;
+                if ((S.meta.target_lang || '') === nm) o.selected = true;
+                sel.appendChild(o);
+            });
+            sel.addEventListener('change', function () {
+                S.meta.target_lang = sel.value || null;
+                try { L.saveMeta(S.meta); } catch (eL) { }
+                toast(sel.value ? ('\u76EE\u6807\u8BED\u8A00\uFF08\u5168\u5C40\uFF09\uFF1A' + sel.value) : '\u5DF2\u6E05\u9664\u5168\u5C40\u76EE\u6807\u8BED\u8A00');
+            });
+            bar.appendChild(sel);
+            return bar;
+        }
+        holder.appendChild(buildLangBar());
+
         if (!rows.length) {
             holder.appendChild(el('div', 'cgm-empty',
                 '\u6e05\u5355\u91cc\u4e00\u4e2a\u8bf4\u8bdd\u4eba\u90fd\u6ca1\u6709' +
@@ -3027,30 +3057,8 @@ function hasMerge(seg) {
              * marks 里还绑着卡，map 却已经不认识这个工程了。
              * 以 map 为准会让界面说「未绑定」而数据里实际绑着——
              * 那不只是显示错，还会让「还原」按钮变成死的。 */
-            /* v96：说话人页也放一个目标语言下拉（同一工程属性，双向同步） */
-            var langRow = el('div');
-            langRow.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:10px';
-            langRow.appendChild(el('div', null, '\uD83C\uDF0D \u76EE\u6807\u8BED\u8A00'));
-            langRow.firstChild.style.cssText = 'font-size:11px;color:#8b97ad;flex:0 0 auto';
-            var langSel2 = document.createElement('select');
-            langSel2.style.cssText = 'flex:1;background:rgba(255,255,255,.07);color:#e6ebf2;' +
-                'border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:7px;font-size:12px';
-            var oL0b = document.createElement('option');
-            oL0b.value = ''; oL0b.textContent = '\u2014 \u672A\u8BBE\u7F6E \u2014';
-            langSel2.appendChild(oL0b);
-            ['\u666E\u901A\u8BDD', '\u56DB\u5DDD\u8BDD', '\u7CA4\u8BED', '\u9655\u897F\u65B9\u8A00', '\u5317\u4EAC\u8BDD', '\u4E1C\u5317\u8BDD', '\u65E5\u8BED', '\u82F1\u8BED', '\u97E9\u8BED'].forEach(function (nm) {
-                var oL = document.createElement('option');
-                oL.value = nm; oL.textContent = nm;
-                if ((S.meta.target_lang || '') === nm) oL.selected = true;
-                langSel2.appendChild(oL);
-            });
-            langSel2.addEventListener('change', function () {
-                S.meta.target_lang = langSel2.value || null;
-                try { L.saveMeta(S.meta); } catch (eL2) { }
-                toast(langSel2.value ? ('\u76EE\u6807\u8BED\u8A00\uFF1A' + langSel2.value) : '\u5DF2\u6E05\u9664\u76EE\u6807\u8BED\u8A00');
-            });
-            langRow.appendChild(langSel2);
-            row.appendChild(langRow);
+            /* v99：目标语言是工程级全局设置，不再放每个说话人行里（老板 10:13），
+             * 统一放列表顶部一处（见 renderSheetBody 顶部的 buildLangBar()）。 */
 
             var bound = boundInfo(it);
             if (bound.n > 0) {
