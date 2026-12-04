@@ -134,11 +134,16 @@
          * 其余不静默丢弃——由 migrateCharRefs 在加载时打日志说明。 */
         var first = (m.chars || []).filter(function (c) { return c && c.name; })[0];
         if (!first) return [];
-        return [{
+        var e0 = {
             at: 0, cardId: first.cardId, name: first.name,
             global_desc: first.global_desc != null ? first.global_desc : (first.orig_char_desc != null ? first.orig_char_desc : ''),
             prompt_extend: first.prompt_extend != null ? first.prompt_extend : (first.dest_char_desc != null ? first.dest_char_desc : '')
-        }];
+        };
+        /* v97：段级文本字段（旧结构）折算到 at=0 区间，读取口径统一 */
+        if (m.text_new != null) e0.text_new = m.text_new;
+        if (m.text_src_edited != null) e0.text_src_edited = m.text_src_edited;
+        if (m.target_lang != null) e0.target_lang = m.target_lang;
+        return [e0];
     }
 
     /**
@@ -169,6 +174,9 @@
             if (idx < 0) return false;
             list.splice(idx, 1);
         } else {
+            /* v97：区间级文本字段（老板 08:23：每个分割点的台词/语言独立）。
+             * 先继承旧条目已有的，再用本次传入的覆盖——避免重复打标时静默丢字段。 */
+            var prev = idx >= 0 ? list[idx] : null;
             var entry = {
                 at: key,
                 cardId: card.cardId,
@@ -176,6 +184,13 @@
                 global_desc: card.global_desc != null ? card.global_desc : '',
                 prompt_extend: card.prompt_extend != null ? card.prompt_extend : ''
             };
+            ['text_new', 'text_src_edited', 'target_lang'].forEach(function (k) {
+                if (prev && prev[k] != null) entry[k] = prev[k];
+                if (card[k] !== undefined) {
+                    if (card[k] == null || card[k] === '') delete entry[k];
+                    else entry[k] = card[k];
+                }
+            });
             if (idx >= 0) list[idx] = entry; else list.push(entry);
         }
         list.sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
@@ -229,7 +244,8 @@
      * 下游 audio_marks_remap.py 认 at 缺省为段首，多写反而多一条判据。 */
     function mountChars(node, refs) {
         if (!refs || !refs.length) return;
-        if (node.merge_prev) return;          /* merge_prev 段无段级 chars */
+        /* v97：merge_prev 段不再整体跳过 —— 头部区间(at=0)归上一段不导出，
+         * 其余区间（分割出来的）照常导出（老板 08:23 第二条）。 */
         var buf = node.chars && node.chars.length ? node.chars : [];
         refs.forEach(function (ref) {
             var list = (ref.ranges && ref.ranges.length) ? ref.ranges : null;
@@ -251,15 +267,25 @@
             }
             list.slice().sort(function (a, b) { return (a.at || 0) - (b.at || 0); })
                 .forEach(function (r) {
-                    if (!r || !r.name) return;
+                    if (!r) return;
+                    /* v97：没角色但有文本/语言的区间也要出条目（只改台词/设语言的情况） */
+                    var hasText = !!(r.text_new || r.text_src_edited || r.target_lang);
+                    if (!r.name && !hasText) return;
                     var e = {
-                        name: r.name,
+                        name: r.name || '',
                         global_desc: r.global_desc != null ? r.global_desc : '',
                         prompt_extend: r.prompt_extend != null ? r.prompt_extend : ''
                     };
                     var at = Number(r.at || 0);
+                    /* v97：merge_prev 段的头部区间（at=0）属于上一段，不导出——
+                     * 否则上一段（合并目标）和本段各出一条同人 chars，下游重复替换。 */
+                    if (node.merge_prev && at <= 1e-6) return;
                     if (at > 1e-6) e.at_seconds = Number(at.toFixed(3));
                     if (r.mask) e.mask = r.mask;
+                    /* v97：区间级文本/语言字段 → chars 条目 */
+                    if (r.text_new) e.text_new = r.text_new;
+                    if (r.text_src_edited) e.text_src = r.text_src_edited;
+                    if (r.target_lang) e.target_lang = r.target_lang;
                     buf.push(e);
                 });
         });
@@ -273,9 +299,17 @@
     function mountText(node, refs) {
         if (!refs || !refs.length) return;
         refs.forEach(function (ref) {
-            if (ref.text_new != null && ref.text_new !== '') node.text_new = ref.text_new;
+            /* v97：文本字段已下沉到区间（chars 条目级），段级只在老数据
+             * （无 ranges 文本、段级字段还在）时兜底输出，避免双写。 */
+            var rangeHasText = !!(ref.ranges && ref.ranges.some(function (r) {
+                return r && (r.text_new || r.text_src_edited || r.target_lang);
+            }));
+            if (!rangeHasText) {
+                if (ref.text_new != null && ref.text_new !== '') node.text_new = ref.text_new;
+                if (ref.text_src_edited != null && ref.text_src_edited !== '') node.text_src = ref.text_src_edited;
+                if (ref.target_lang && !node.target_lang) node.target_lang = ref.target_lang;
+            }
             if (ref.regen === true) node.regen = true;
-            if (ref.text_src_edited != null && ref.text_src_edited !== '') node.text_src = ref.text_src_edited;
             if (ref.text_warn) node.text_warn = ref.text_warn;
             if (ref.note && !node.note) node.note = ref.note;
         });

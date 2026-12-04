@@ -1256,11 +1256,9 @@ function hasMerge(seg) {
         var seg = curSeg();
         if (!seg) { toast('先选择片段'); return; }
 
-        /* 并入前段 → 不允许打标。这条没有例外，所以放在最前面挡掉。 */
-        if (L.normalizeMerge(S.marks, seg)) {
-            toast('『' + seg + '』已并入前段，不单独打标；请在合并后的那一段上打标');
-            return;
-        }
+        /* v97：并入前段不再禁整个段（老板 08:23：头部区间归上一段，其余区间可打标）。
+         * at=0 的头部区间在下面的区间列表里标记「归上一段」且不可选。 */
+        var isMerged = !!L.normalizeMerge(S.marks, seg);
 
         var cards = curCards();
         if (!cards.cards.length) { toast('先设定角色卡'); openCharDialog(); return; }
@@ -1278,6 +1276,11 @@ function hasMerge(seg) {
         var t0 = curTime();
         var curRange = L.rangeAt(ranges.map(function (r) { return { at: r.at }; }), t0) || ranges[0];
         var selAt = curRange ? Number(curRange.at.toFixed(3)) : 0;
+        /* v97：合并段头部区间不可选，默认选中切到第一个可用区间 */
+        if (isMerged && selAt <= 1e-6) {
+            var alt = ranges.filter(function (r) { return Number(r.at) > 1e-6; })[0];
+            if (alt) selAt = Number(alt.at.toFixed(3));
+        }
 
         var mask = el('div', 'cgm-sheet open');
         mask.innerHTML =
@@ -1297,27 +1300,42 @@ function hasMerge(seg) {
 
         function fmtS(v) { return (Math.round(v * 100) / 100).toFixed(2); }
 
-        /* ---- v96：目标语言（工程级，打标页/说话人页共享同一个设置） ---- */
+        /* ---- v97：目标语言 = 区间级（老板 08:23：每个分割点的目标语言独立）。
+         * 工程级 target_lang 仍在（说话人页设置），这里区间未单独设置时回显工程级，
+         * 一旦在区间上改过就以区间为准（entry.target_lang），导出到 chars 条目。 ---- */
         var secLang = el('div', 'avs-sec');
-        secLang.appendChild(el('div', 'avs-lab', '\uD83C\uDF0D \u76EE\u6807\u8BED\u8A00'));
+        secLang.appendChild(el('div', 'avs-lab', '\uD83C\uDF0D \u76EE\u6807\u8BED\u8A00\uFF08\u672C\u533A\u95F4\uFF09'));
         var langSel = document.createElement('select');
         langSel.style.cssText = 'width:100%;box-sizing:border-box;background:rgba(255,255,255,.07);' +
             'color:#e6ebf2;border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:9px;font-size:13px';
         var LANGS = ['\u666E\u901A\u8BDD', '\u56DB\u5DDD\u8BDD', '\u7CA4\u8BED', '\u9655\u897F\u65B9\u8A00', '\u5317\u4EAC\u8BDD', '\u4E1C\u5317\u8BDD', '\u65E5\u8BED', '\u82F1\u8BED', '\u97E9\u8BED'];
         var oL0 = document.createElement('option');
-        oL0.value = ''; oL0.textContent = '\u2014 \u672A\u8BBE\u7F6E \u2014';
+        oL0.value = ''; oL0.textContent = '\u2014 \u672A\u5355\u72EC\u8BBE\u7F6E\uFF08\u7528\u5DE5\u7A0B\u9ED8\u8BA4\uFF09 \u2014';
         langSel.appendChild(oL0);
         LANGS.forEach(function (nm) {
             var oL = document.createElement('option');
             oL.value = nm; oL.textContent = nm;
-            if ((S.meta.target_lang || '') === nm) oL.selected = true;
             langSel.appendChild(oL);
         });
         langSel.addEventListener('change', function () {
-            S.meta.target_lang = langSel.value || null;
-            try { L.saveMeta(S.meta); } catch (eL) { }
-            dlog('target_lang -> ' + (langSel.value || '(none)'));
-            toast(langSel.value ? ('\u76EE\u6807\u8BED\u8A00\uFF1A' + langSel.value) : '\u5DF2\u6E05\u9664\u76EE\u6807\u8BED\u8A00');
+            var ent = curRangeEntry();
+            var v = langSel.value;
+            if (ent) {
+                if (v) ent.target_lang = v; else delete ent.target_lang;
+                try { L.upsertSegCharRef(S.marks, seg, null, { start_seconds: ax.start_seconds, duration: dur }); } catch (eL) { }
+                saveAll(false);
+            } else if (v) {
+                /* 区间还没落过角色：先落一条空区间再记语言 */
+                var ne = L.upsertSegCharRef(S.marks, seg, [], { start_seconds: ax.start_seconds, duration: dur });
+                if (!ne.ranges) ne.ranges = [];
+                var hit = null;
+                ne.ranges.forEach(function (r) { if (Math.abs((r.at || 0) - selAt) < 1e-6) hit = r; });
+                if (hit) hit.target_lang = v;
+                else ne.ranges.push({ at: Number(Number(selAt).toFixed(3)), target_lang: v });
+                saveAll(false);
+            }
+            dlog('range target_lang[' + selAt + '] -> ' + (v || '(inherit)'));
+            toast(v ? ('\u533A\u95F4\u76EE\u6807\u8BED\u8A00\uFF1A' + v) : '\u5DF2\u6062\u590D\u5DE5\u7A0B\u9ED8\u8BA4');
         });
         secLang.appendChild(langSel);
         body.appendChild(secLang);
@@ -1345,25 +1363,34 @@ function hasMerge(seg) {
             ranges.forEach(function (r) {
                 var at = Number(r.at.toFixed(3));
                 var b = byAt[rangeKey(at)];
+                /* v97：合并段的头部区间归上一段，不可打标 */
+                var headBlocked = isMerged && at <= 1e-6;
                 var row = el('div');
-                var on = Math.abs(at - selAt) < 1e-6;
+                var on = Math.abs(at - selAt) < 1e-6 && !headBlocked;
                 row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:9px 10px;' +
-                    'border-radius:9px;cursor:pointer;border:1px solid ' +
+                    'border-radius:9px;cursor:' + (headBlocked ? 'not-allowed' : 'pointer') + ';' +
+                    'border:1px solid ' +
                     (on ? 'rgba(120,160,220,.85)' : 'rgba(255,255,255,.12)') + ';' +
-                    'background:' + (on ? 'rgba(48,98,158,.30)' : 'rgba(255,255,255,.04)');
+                    'background:' + (on ? 'rgba(48,98,158,.30)' :
+                        (headBlocked ? 'rgba(255,255,255,.02)' : 'rgba(255,255,255,.04)')) + ';' +
+                    (headBlocked ? 'opacity:.55' : '');
                 var tEl = el('div', null, fmtS(r.start) + 's' +
                     (r.end != null && isFinite(r.end) ? ' \u2013 ' + fmtS(r.end) + 's' : ' \u2013 \u7ED3\u5C3E'));
                 tEl.style.cssText = 'font-size:12px;color:#cfd8e6;flex:0 0 auto';
                 row.appendChild(tEl);
-                var who = el('div', null, b && b.name ? ('\u2192 ' + b.name) : '\u672A\u6253\u6807');
+                var who = el('div', null,
+                    headBlocked ? '\u2192 \u5F52\u4E0A\u4E00\u6BB5\uFF08\u4E0D\u6253\u6807\uFF09'
+                        : (b && b.name ? ('\u2192 ' + b.name) : '\u672A\u6253\u6807'));
                 who.style.cssText = 'font-size:11px;margin-left:auto;' +
-                    (b && b.name ? 'color:#9d8fff' : 'color:#6b7688');
+                    (headBlocked ? 'color:#ffd37a' : (b && b.name ? 'color:#9d8fff' : 'color:#6b7688'));
                 row.appendChild(who);
-                row.addEventListener('click', function () {
-                    selAt = at;
-                    paintRanges();
-                    syncEditor();
-                });
+                if (!headBlocked) {
+                    row.addEventListener('click', function () {
+                        selAt = at;
+                        paintRanges();
+                        syncEditor();
+                    });
+                }
                 rangeBox.appendChild(row);
             });
         }
@@ -1392,10 +1419,18 @@ function hasMerge(seg) {
             });
         }
 
-        /* ---- 文本：原台词（默认只读，可解锁编辑）+ 中文台词 + 替换台词 ---- */
+        /* ---- v97 文本：原台词 / 替换台词 / 目标语言 = 区间级（跟随选中区间） ---- */
         var textBox = el('div', 'avs-sec');
         var m0pre = L.segCharRef(S.marks, seg);
-        var srcEdited0 = (m0pre && m0pre.text_src_edited) || '';
+        /* 当前选中区间的实时读法：每次 syncEditor 重读，保证切换区间字段跟着切 */
+        function curRangeEntry() {
+            var mm = L.segCharRef(S.marks, seg);
+            if (!mm || !mm.ranges) return null;
+            var hit = null;
+            mm.ranges.forEach(function (r) { if (Math.abs((r.at || 0) - selAt) < 1e-6) hit = r; });
+            return hit;
+        }
+        var srcEdited0 = (curRangeEntry() && curRangeEntry().text_src_edited) || '';
         var effSrc = srcEdited0 || (ax && ax.text) || '';
         var cbSrc = document.createElement('input');
         var taSrc = document.createElement('textarea');
@@ -1461,14 +1496,53 @@ function hasMerge(seg) {
             '\u2462 \u5E76\u5165\u524D\u6BB5\u7684\u6BB5\u4E0D\u6253\u6807\u3001\u4E0D\u89E6\u53D1\u91CD\u65B0\u751F\u6210\u3002';
         body.appendChild(tip);
 
+        /* v97：区间级字段读当前选中区间；未选过角色时给空白（文本区照常可编辑，保存时落条目） */
         var m0 = L.segCharRef(S.marks, seg);
-        taNew.value = (m0 && m0.text_new) || '';
-        /* v96：预填判定要在旧值回填之后重算 —— 上面这行会覆盖预填。
-         * 顺序：m0.text_new 回填 → 无历史值且有中文台词才预填。 */
+        var ent0 = (function () {
+            if (!m0 || !m0.ranges) return null;
+            var hit = null;
+            m0.ranges.forEach(function (r) { if (Math.abs((r.at || 0) - selAt) < 1e-6) hit = r; });
+            return hit;
+        })();
+        taNew.value = (ent0 && ent0.text_new) || '';
+        /* v96：预填判定在旧值回填之后重算；v97 起按区间判定 */
         var prefilled = false;
-        if (!taNew.value && zhText && !(m0 && m0.text_new)) { taNew.value = zhText; prefilled = true; }
+        if (!taNew.value && zhText && !(ent0 && ent0.text_new)) { taNew.value = zhText; prefilled = true; }
+        /* 原台词编辑态按区间回填 */
+        var entSrcEdited = (ent0 && ent0.text_src_edited) || '';
+        if (taSrc && (ax && ax.text)) {
+            taSrc.value = entSrcEdited || (ax && ax.text) || '';
+            cbSrc.checked = !!entSrcEdited;
+            taSrc.readOnly = !cbSrc.checked;
+            taSrc.style.borderColor = cbSrc.checked ? 'rgba(157,143,255,.5)' : 'rgba(255,255,255,.1)';
+        }
+        /* 语言按区间回显：区间单独设过用区间值，否则显示「用工程默认」 */
+        var entLang = (ent0 && ent0.target_lang) || '';
+        langSel.value = entLang;
+        /* 语言区头部提示合并段头部不可用 */
+        if (isMerged && selAt <= 1e-6) {
+            langSel.disabled = true;
+            langSel.style.opacity = '.5';
+        }
 
-        function syncEditor() { paintRoles(); paintRanges(); }
+        function syncEditor() {
+            paintRoles(); paintRanges();
+            /* v97：切区间 → 文本/语言全部跟随 */
+            var ent = curRangeEntry();
+            var blocked = isMerged && selAt <= 1e-6;
+            var eSrcEdited = (ent && ent.text_src_edited) || '';
+            taNew.value = (ent && ent.text_new) || '';
+            prefilled = false;
+            if (!taNew.value && zhText && !(ent && ent.text_new)) { taNew.value = zhText; prefilled = true; }
+            if (taSrc) {
+                taSrc.value = eSrcEdited || (ax && ax.text) || '';
+                cbSrc.checked = !!eSrcEdited;
+                taSrc.readOnly = blocked ? true : !cbSrc.checked;
+            }
+            langSel.value = (ent && ent.target_lang) || '';
+            langSel.disabled = blocked;
+            langSel.style.opacity = blocked ? '.5' : '';
+        }
 
         roleSel.addEventListener('change', function () {
             /* 单选：选完即写入内存（不落盘），保存时统一落盘 */
@@ -1494,26 +1568,31 @@ function hasMerge(seg) {
         var okB = el('button', 'av-top-btn av-primary', '\u4FDD\u5B58');
         okB.style.flex = '1';
         okB.addEventListener('click', function () {
-            /* v96：预填的中文台词没改过 ≠ 用户填了替换台词，不写 text_new */
+            /* v97：全部按区间落。预填未改 ≠ 用户输入（v96 规则，按区间判）。 */
             var tnv = taNew.value;
-            if (prefilled && tnv === zhText && !(m0pre && m0pre.text_new)) tnv = '';
-            /* v96：原台词修改只有在勾了「修改」且内容 ≠ 清单原文时才落 text_src_edited */
+            var entNow = curRangeEntry();
+            if (prefilled && tnv === zhText && !(entNow && entNow.text_new)) tnv = '';
             var srcNow = taSrc ? taSrc.value : '';
             var srcChanged = taSrc && cbSrc.checked && srcNow !== ((ax && ax.text) || '');
+            /* 头部区间（合并段 at=0）不可编辑也不落 */
+            var headBlocked = isMerged && selAt <= 1e-6;
             var m = L.segCharRef(S.marks, seg);
-            if (m) {
-                if (tnv.trim()) m.text_new = tnv; else delete m.text_new;
-                if (srcChanged) m.text_src_edited = srcNow; else delete m.text_src_edited;
-                /* v95：regen 自动推导 —— 有角色 或 有替换台词 → 需要。
-                 * 只置位不清位：PC 侧显式写进来的 regen 不被移动端覆盖。 */
-                var hasRole = L.segRangeList(S.marks, seg, dur).length > 0;
-                if (hasRole || tnv.trim()) m.regen = true;
-            } else if (tnv.trim() || srcChanged) {
-                /* 没有角色但有文本：也要落一条，否则文本丢了 */
-                var e = L.upsertSegCharRef(S.marks, seg, [], { start_seconds: ax.start_seconds, duration: dur });
-                if (tnv.trim()) e.text_new = tnv;
-                if (srcChanged) e.text_src_edited = srcNow;
-                if (tnv.trim()) e.regen = true;
+            if (!headBlocked) {
+                if (!m && (tnv.trim() || srcChanged)) {
+                    m = L.upsertSegCharRef(S.marks, seg, [], { start_seconds: ax.start_seconds, duration: dur });
+                }
+                if (m) {
+                    if (!m.ranges) m.ranges = [];
+                    var hit = null;
+                    m.ranges.forEach(function (r) { if (Math.abs((r.at || 0) - selAt) < 1e-6) hit = r; });
+                    if (!hit) { hit = { at: Number(Number(selAt).toFixed(3)) }; m.ranges.push(hit); m.ranges.sort(function (a, b) { return (a.at || 0) - (b.at || 0); }); }
+                    if (tnv.trim()) hit.text_new = tnv; else delete hit.text_new;
+                    if (srcChanged) hit.text_src_edited = srcNow; else delete hit.text_src_edited;
+                    /* v95：regen 自动推导（区间级）：本区间有角色或替换台词 → 段级 regen=true。
+                     * 只置位不清位。 */
+                    var hasRole = L.segRangeList(S.marks, seg, dur).length > 0;
+                    if (hasRole || tnv.trim()) m.regen = true;
+                }
             }
             saveAll(false);
             renderList(); renderTicks();
@@ -2459,9 +2538,10 @@ function hasMerge(seg) {
              * 只在视觉上灰掉不够——openSegTagEditor 里也挡了一道，
              * 双击/键盘触发也进不去。 */
             if (merged) {
-                btnChar.disabled = true;
-                btnChar.style.opacity = '0.45';
-                btnChar.textContent = '\u26A0 \u5DF2\u5E76\u5165\uFF0C\u4E0D\u6253\u6807';
+                /* v97：并入前段仍可打标（头部区间归上一段不可选，其余区间正常） */
+                btnChar.disabled = false;
+                btnChar.style.opacity = '';
+                btnChar.textContent = '\u2691 \u89D2\u8272\u6253\u6807';
             }
             var qA = L.quantize(t, 'audio', 0, S.meta.stepAudio || 0.05);
             var mfA = null;
@@ -3249,14 +3329,22 @@ function hasMerge(seg) {
                     (r.end != null && isFinite(r.end) ? ' \u2013 ' + fmt2(r.end) + 's' : ' \u2013 \u7ED3\u5C3E'));
                 tR.style.cssText = 'color:#8b97ad;flex:0 0 auto';
                 rowR.appendChild(tR);
-                var wR = el('div', null, hit && hit.name ? (hit.name) : '\u672a\u6253\u6807');
+                /* v97：合并段头部区间归上一段，不可播放不可打标（与打标页口径一致） */
+                var headBlocked = hasMerge(seg) && Number(at) <= 1e-6;
+                var wR = el('div', null, headBlocked ? '\u5f52\u4e0a\u4e00\u6bb5\uff08\u4e0d\u6253\u6807\uff09'
+                    : (hit && hit.name ? (hit.name) : '\u672a\u6253\u6807'));
                 wR.style.cssText = 'margin-left:auto;' +
-                    (hit && hit.name ? 'color:#9d8fff' : 'color:#6b7688');
+                    (headBlocked ? 'color:#ffd37a' : (hit && hit.name ? 'color:#9d8fff' : 'color:#6b7688'));
                 rowR.appendChild(wR);
                 var atNum = Number(at);
                 var endNum = (r.end != null && isFinite(r.end)) ? Number(r.end) : null;
-                rowR.addEventListener('click', function () { playSegRange(idx, atNum, endNum); });
-                playClicks.push(true);
+                if (!headBlocked) {
+                    rowR.addEventListener('click', function () { playSegRange(idx, atNum, endNum); });
+                    playClicks.push(true);
+                } else {
+                    rowR.style.opacity = '.55';
+                    rowR.style.cursor = 'not-allowed';
+                }
                 box.appendChild(rowR);
             });
 
