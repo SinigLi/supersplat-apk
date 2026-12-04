@@ -1297,6 +1297,31 @@ function hasMerge(seg) {
 
         function fmtS(v) { return (Math.round(v * 100) / 100).toFixed(2); }
 
+        /* ---- v96：目标语言（工程级，打标页/说话人页共享同一个设置） ---- */
+        var secLang = el('div', 'avs-sec');
+        secLang.appendChild(el('div', 'avs-lab', '\uD83C\uDF0D \u76EE\u6807\u8BED\u8A00'));
+        var langSel = document.createElement('select');
+        langSel.style.cssText = 'width:100%;box-sizing:border-box;background:rgba(255,255,255,.07);' +
+            'color:#e6ebf2;border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:9px;font-size:13px';
+        var LANGS = ['\u666E\u901A\u8BDD', '\u56DB\u5DDD\u8BDD', '\u7CA4\u8BED', '\u9655\u897F\u65B9\u8A00', '\u5317\u4EAC\u8BDD', '\u4E1C\u5317\u8BDD', '\u65E5\u8BED', '\u82F1\u8BED', '\u97E9\u8BED'];
+        var oL0 = document.createElement('option');
+        oL0.value = ''; oL0.textContent = '\u2014 \u672A\u8BBE\u7F6E \u2014';
+        langSel.appendChild(oL0);
+        LANGS.forEach(function (nm) {
+            var oL = document.createElement('option');
+            oL.value = nm; oL.textContent = nm;
+            if ((S.meta.target_lang || '') === nm) oL.selected = true;
+            langSel.appendChild(oL);
+        });
+        langSel.addEventListener('change', function () {
+            S.meta.target_lang = langSel.value || null;
+            try { L.saveMeta(S.meta); } catch (eL) { }
+            dlog('target_lang -> ' + (langSel.value || '(none)'));
+            toast(langSel.value ? ('\u76EE\u6807\u8BED\u8A00\uFF1A' + langSel.value) : '\u5DF2\u6E05\u9664\u76EE\u6807\u8BED\u8A00');
+        });
+        secLang.appendChild(langSel);
+        body.appendChild(secLang);
+
         /* ---- 区间选择 ---- */
         var secA = el('div', 'avs-sec');
         var labA = el('div', 'avs-lab', ranges.length > 1
@@ -1367,15 +1392,61 @@ function hasMerge(seg) {
             });
         }
 
-        /* ---- 文本：原台词只读 + 替换台词（F-11 不变，仍按段） ---- */
+        /* ---- 文本：原台词（默认只读，可解锁编辑）+ 中文台词 + 替换台词 ---- */
         var textBox = el('div', 'avs-sec');
-        if (ax.text) {
-            textBox.appendChild(el('div', 'avs-lab', '\u539F\u53F0\u8BCD\uFF08\u6E05\u5355\u53EA\u8BFB\uFF09'));
-            textBox.appendChild(el('div', 'avs-src', ax.text));
+        var m0pre = L.segCharRef(S.marks, seg);
+        var srcEdited0 = (m0pre && m0pre.text_src_edited) || '';
+        var effSrc = srcEdited0 || (ax && ax.text) || '';
+        var cbSrc = document.createElement('input');
+        var taSrc = document.createElement('textarea');
+        if (effSrc) {
+            var srcHead = el('div');
+            srcHead.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:4px';
+            srcHead.appendChild(el('div', 'avs-lab', '\u539F\u53F0\u8BCD'));
+            var srcLab = el('label');
+            srcLab.style.cssText = 'font-size:10.5px;color:#8b97ad;display:flex;align-items:center;gap:5px;margin-left:auto';
+            cbSrc.type = 'checkbox';
+            cbSrc.className = 'avs-src-cb';
+            srcLab.appendChild(cbSrc);
+            srcLab.appendChild(document.createTextNode('\u4FEE\u6539'));
+            srcHead.appendChild(srcLab);
+            textBox.appendChild(srcHead);
+            taSrc.setAttribute('rows', '2');
+            taSrc.className = 'avs-src';
+            taSrc.value = effSrc;
+            /* v96：已有改动史（text_src_edited）→ 重开保持编辑态，避免保存误清 */
+            cbSrc.checked = !!srcEdited0;
+            taSrc.readOnly = !cbSrc.checked;
+            taSrc.style.cssText = 'width:100%;box-sizing:border-box;background:rgba(255,255,255,.05);' +
+                'color:#c3cbd8;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:8px;font-size:12px;' +
+                (taSrc.readOnly ? 'opacity:.75' : 'border-color:rgba(157,143,255,.5)');
+            textBox.appendChild(taSrc);
+            cbSrc.addEventListener('change', function () {
+                if (cbSrc.checked) {
+                    taSrc.readOnly = false;
+                    taSrc.style.borderColor = 'rgba(157,143,255,.5)';
+                    taSrc.focus();
+                } else {
+                    /* 取消勾选 = 放弃修改，回到清单原文（本地预览；若本来就有改动史，
+                     * 打开时就是勾选态，不会走到这里误清 —— 见上方 cbSrc.checked 初始化） */
+                    taSrc.value = (ax && ax.text) || '';
+                    taSrc.readOnly = true;
+                    taSrc.style.borderColor = 'rgba(255,255,255,.1)';
+                }
+            });
+        }
+        var zhText = (ax && ax.text_zh) || '';
+        if (zhText) {
+            textBox.appendChild(el('div', 'avs-lab', '\uD83D\uDCD8 \u4E2D\u6587\u53F0\u8BCD\uFF08\u6E05\u5355\uFF09'));
+            var zhEl = el('div', 'avs-src', zhText);
+            zhEl.style.cssText = 'color:#ffd9a0;background:rgba(180,130,40,.12)';
+            textBox.appendChild(zhEl);
         }
         textBox.appendChild(el('div', 'avs-lab', '\uD83D\uDCDD \u66FF\u6362\u53F0\u8BCD'));
         taNew.setAttribute('rows', '3');
         taNew.className = 'avs-ta';
+        /* v96：替换台词为空且没手动改过 → 预填中文台词（方便照着改）。
+         * 实际预填在下方 m0.text_new 回填之后统一做（见 taNew.value 赋值处）。 */
         textBox.appendChild(taNew);
         body.appendChild(textBox);
 
@@ -1392,6 +1463,10 @@ function hasMerge(seg) {
 
         var m0 = L.segCharRef(S.marks, seg);
         taNew.value = (m0 && m0.text_new) || '';
+        /* v96：预填判定要在旧值回填之后重算 —— 上面这行会覆盖预填。
+         * 顺序：m0.text_new 回填 → 无历史值且有中文台词才预填。 */
+        var prefilled = false;
+        if (!taNew.value && zhText && !(m0 && m0.text_new)) { taNew.value = zhText; prefilled = true; }
 
         function syncEditor() { paintRoles(); paintRanges(); }
 
@@ -1419,18 +1494,26 @@ function hasMerge(seg) {
         var okB = el('button', 'av-top-btn av-primary', '\u4FDD\u5B58');
         okB.style.flex = '1';
         okB.addEventListener('click', function () {
+            /* v96：预填的中文台词没改过 ≠ 用户填了替换台词，不写 text_new */
+            var tnv = taNew.value;
+            if (prefilled && tnv === zhText && !(m0pre && m0pre.text_new)) tnv = '';
+            /* v96：原台词修改只有在勾了「修改」且内容 ≠ 清单原文时才落 text_src_edited */
+            var srcNow = taSrc ? taSrc.value : '';
+            var srcChanged = taSrc && cbSrc.checked && srcNow !== ((ax && ax.text) || '');
             var m = L.segCharRef(S.marks, seg);
             if (m) {
-                if (taNew.value.trim()) m.text_new = taNew.value; else delete m.text_new;
+                if (tnv.trim()) m.text_new = tnv; else delete m.text_new;
+                if (srcChanged) m.text_src_edited = srcNow; else delete m.text_src_edited;
                 /* v95：regen 自动推导 —— 有角色 或 有替换台词 → 需要。
                  * 只置位不清位：PC 侧显式写进来的 regen 不被移动端覆盖。 */
                 var hasRole = L.segRangeList(S.marks, seg, dur).length > 0;
-                if (hasRole || taNew.value.trim()) m.regen = true;
-            } else if (taNew.value.trim()) {
+                if (hasRole || tnv.trim()) m.regen = true;
+            } else if (tnv.trim() || srcChanged) {
                 /* 没有角色但有文本：也要落一条，否则文本丢了 */
                 var e = L.upsertSegCharRef(S.marks, seg, [], { start_seconds: ax.start_seconds, duration: dur });
-                if (taNew.value.trim()) e.text_new = taNew.value;
-                e.regen = true;
+                if (tnv.trim()) e.text_new = tnv;
+                if (srcChanged) e.text_src_edited = srcNow;
+                if (tnv.trim()) e.regen = true;
             }
             saveAll(false);
             renderList(); renderTicks();
@@ -2839,6 +2922,31 @@ function hasMerge(seg) {
              * marks 里还绑着卡，map 却已经不认识这个工程了。
              * 以 map 为准会让界面说「未绑定」而数据里实际绑着——
              * 那不只是显示错，还会让「还原」按钮变成死的。 */
+            /* v96：说话人页也放一个目标语言下拉（同一工程属性，双向同步） */
+            var langRow = el('div');
+            langRow.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:10px';
+            langRow.appendChild(el('div', null, '\uD83C\uDF0D \u76EE\u6807\u8BED\u8A00'));
+            langRow.firstChild.style.cssText = 'font-size:11px;color:#8b97ad;flex:0 0 auto';
+            var langSel2 = document.createElement('select');
+            langSel2.style.cssText = 'flex:1;background:rgba(255,255,255,.07);color:#e6ebf2;' +
+                'border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:7px;font-size:12px';
+            var oL0b = document.createElement('option');
+            oL0b.value = ''; oL0b.textContent = '\u2014 \u672A\u8BBE\u7F6E \u2014';
+            langSel2.appendChild(oL0b);
+            ['\u666E\u901A\u8BDD', '\u56DB\u5DDD\u8BDD', '\u7CA4\u8BED', '\u9655\u897F\u65B9\u8A00', '\u5317\u4EAC\u8BDD', '\u4E1C\u5317\u8BDD', '\u65E5\u8BED', '\u82F1\u8BED', '\u97E9\u8BED'].forEach(function (nm) {
+                var oL = document.createElement('option');
+                oL.value = nm; oL.textContent = nm;
+                if ((S.meta.target_lang || '') === nm) oL.selected = true;
+                langSel2.appendChild(oL);
+            });
+            langSel2.addEventListener('change', function () {
+                S.meta.target_lang = langSel2.value || null;
+                try { L.saveMeta(S.meta); } catch (eL2) { }
+                toast(langSel2.value ? ('\u76EE\u6807\u8BED\u8A00\uFF1A' + langSel2.value) : '\u5DF2\u6E05\u9664\u76EE\u6807\u8BED\u8A00');
+            });
+            langRow.appendChild(langSel2);
+            row.appendChild(langRow);
+
             var bound = boundInfo(it);
             if (bound.n > 0) {
                 var st = el('div', null, '\u5f53\u524d\u5df2\u7ed1\uff1a' + (bound.name || bound.cardId) +

@@ -437,6 +437,7 @@
              * 这个字段没有意义，还会让下游误判成视频产物。 */
             if (meta.mode === 'audio') {
                 AS.mountChars(node, refs);
+                AS.mountText(node, refs);   /* v96：text_new/regen/text_src 透传，PC 才能读到 */
                 return;
             }
             var mergePrev = !!node.merge_prev;
@@ -480,7 +481,7 @@
                     order.filter(function (n) { return n.multiframe_dropped; }).length + ' 段');
             } catch (e) { /* */ }
         }
-        return {
+        var outDoc = {
             schema: 'moyutai.marks.v3',
             mode: meta.mode,
             source_dir: meta.folderName || '',
@@ -488,6 +489,9 @@
             based_on: 'moyutai v45',
             marks: order
         };
+        /* v96：目标语言（老板 2026-12-04）。音频工程且设置了才写，不编造默认值。 */
+        if (meta.mode === 'audio' && meta.target_lang) outDoc.target_language = meta.target_lang;
+        return outDoc;
     }
     /* ---------- 校验工程名（复用 3D 侧规则） ---------- */
 

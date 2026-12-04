@@ -266,6 +266,21 @@
         if (buf.length) node.chars = buf;
     }
 
+    /* v96：段级文本字段 → 导出 node。
+     * 此前 App 导出只带 chars，text_new/regen 只活在 marks 里 —— 探针实测
+     * buildExport 产物里没有这两个字段，PC 拿不到「谁要重新生成」。
+     * text_src_edited（改过的原台词）导出为 text_src；warn/note 一并透传。 */
+    function mountText(node, refs) {
+        if (!refs || !refs.length) return;
+        refs.forEach(function (ref) {
+            if (ref.text_new != null && ref.text_new !== '') node.text_new = ref.text_new;
+            if (ref.regen === true) node.regen = true;
+            if (ref.text_src_edited != null && ref.text_src_edited !== '') node.text_src = ref.text_src_edited;
+            if (ref.text_warn) node.text_warn = ref.text_warn;
+            if (ref.note && !node.note) node.note = ref.note;
+        });
+    }
+
     /* ========== 阶段 1：段级标签 + 段锚点（F-18） ==========
      *
      * 视频的 char_ref 是「时刻级」（at = 段内秒，对应一帧，带遮罩），音频没有帧，
@@ -480,7 +495,9 @@
         var iSeg = col('段号', 'seg'), iStart = col('起点秒', 'start'),
             iDur = col('时长秒', 'duration', '时长'), iEnd = col('终点秒', 'end'),
             iVocal = col('人声片段', 'vocals'), iSpk = col('说话人', 'speaker'),
-            iText = col('台词', 'text', 'line');
+            iText = col('台词', 'text', 'line'),
+            /* v96：中文台词列（老板 2026-12-04：后续 CSV 会加这个字段，检测到就用） */
+            iTextZh = col('中文台词', '中文翻译', '中文');
         if (iStart < 0) return { ok: false, reason: 'CSV 缺「起点秒」列', anchors: {} };
 
         /* 修复（2026-12-03 老板真机）：一个文件都没有时，报「清单不属于本工程」是误导。
@@ -540,7 +557,8 @@
                 start_seconds: secOf3(st),
                 duration: dur == null ? null : secOf3(dur),
                 speaker: iSpk >= 0 ? String(row[iSpk] || '').trim() : '',
-                text: iText >= 0 ? String(row[iText] || '') : ''
+                text: iText >= 0 ? String(row[iText] || '') : '',
+                text_zh: iTextZh >= 0 ? String(row[iTextZh] || '').trim() : ''
             };
         }
         /* QA 2026-12-02 P1：有数据行却一条都没匹配上，不能算成功。
@@ -733,6 +751,7 @@
         segRangeList: segRangeList,
         setRangeChar: setRangeChar,
         segHasChar: segHasChar,
+        mountText: mountText,
         pruneRanges: pruneRanges,
         upsertSegCharRef: upsertSegCharRef,
         removeSegCharRef: removeSegCharRef,
