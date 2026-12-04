@@ -1386,6 +1386,7 @@ function hasMerge(seg) {
                 row.appendChild(who);
                 if (!headBlocked) {
                     row.addEventListener('click', function () {
+                        stashEdits();          /* v98：切走前暂存当前编辑，防丢稿 */
                         selAt = at;
                         paintRanges();
                         syncEditor();
@@ -1432,6 +1433,29 @@ function hasMerge(seg) {
         }
         var srcEdited0 = (curRangeEntry() && curRangeEntry().text_src_edited) || '';
         var effSrc = srcEdited0 || (ax && ax.text) || '';
+        /* v98：切区间前把当前输入框的值暂存进该区间条目（内存态）。
+         * 与角色单选同一策略：立即写内存、保存才落盘。否则切走再切回，
+         * 未保存的台词/语言会被 syncEditor 用已保存数据覆盖 = 丢稿。 */
+        function stashEdits() {
+            if (isMerged && selAt <= 1e-6) return;      /* 头部不可编辑，无稿可丢 */
+            var tnv = taNew.value;
+            var ent = curRangeEntry();
+            if (prefilled && tnv === zhText && !(ent && ent.text_new)) tnv = '';   /* 预填未改 ≠ 用户输入 */
+            var srcNow = taSrc ? taSrc.value : '';
+            var srcChanged = taSrc && cbSrc.checked && srcNow !== ((ax && ax.text) || '');
+            var langV = langSel.value;
+            var hasAny = tnv.trim() || srcChanged || langV;
+            if (!ent && !hasAny) return;                /* 没数据没输入，不用建条目 */
+            var m = ent ? L.segCharRef(S.marks, seg) : L.upsertSegCharRef(S.marks, seg, [], { start_seconds: ax.start_seconds, duration: dur });
+            if (!m.ranges) m.ranges = [];
+            var hit = null;
+            m.ranges.forEach(function (r) { if (Math.abs((r.at || 0) - selAt) < 1e-6) hit = r; });
+            if (!hit) { hit = { at: Number(Number(selAt).toFixed(3)) }; m.ranges.push(hit); m.ranges.sort(function (a, b) { return (a.at || 0) - (b.at || 0); }); }
+            if (tnv.trim()) hit.text_new = tnv; else delete hit.text_new;
+            if (srcChanged) hit.text_src_edited = srcNow; else delete hit.text_src_edited;
+            if (langV) hit.target_lang = langV; else delete hit.target_lang;
+            prefilled = false;
+        }
         var cbSrc = document.createElement('input');
         var taSrc = document.createElement('textarea');
         if (effSrc) {
@@ -1568,6 +1592,7 @@ function hasMerge(seg) {
         var okB = el('button', 'av-top-btn av-primary', '\u4FDD\u5B58');
         okB.style.flex = '1';
         okB.addEventListener('click', function () {
+            stashEdits();   /* v98：保存前把当前输入暂存，与切换同一路径 */
             /* v97：全部按区间落。预填未改 ≠ 用户输入（v96 规则，按区间判）。 */
             var tnv = taNew.value;
             var entNow = curRangeEntry();
