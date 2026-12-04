@@ -3958,7 +3958,9 @@ function hasMerge(seg) {
         var maskCount = resolved.count;
         var needZip = maskCount > 0 || !!groupPack;
         if (window.Prog) window.Prog.set(0.86, groupPack ? ('卡绋 ' + groupPack.count + ' 觇色') : '编码　');
-        var name = 'marks-' + S.project.replace(/[\\/:*?"<>|]/g, '_') + '-' +
+        /* F-12：导出文件名按模式区分（音频 marks-audio-，视频 marks-），互不覆盖 */
+        var name = 'marks-' + (S.meta && S.meta.mode === 'audio' ? 'audio-' : '') +
+            S.project.replace(/[\\/:*?"<>|]/g, '_') + '-' +
             new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) +
             (needZip ? '.zip' : '.json');
         /* v53：有遮罩 → fflate zip（marks.json + masks/*.png）；无遮罩 → 裸 JSON（原链路） */
