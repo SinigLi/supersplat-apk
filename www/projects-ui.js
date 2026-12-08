@@ -1358,15 +1358,44 @@
             hideWait();
             if (!r || !r.ok) return;
             var mime = r.name.endsWith('.zip') ? 'application/zip' : 'application/json';
-            var blob = new Blob([r.bytes], { type: mime });
-            var url = URL.createObjectURL(blob);
-            var a = document.createElement('a');
-            a.href = url;
-            a.download = r.name;
-            document.body.appendChild(a);
-            a.click();
-            setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 300);
-            toast('已导出 ' + r.name);
+            /* v103：APK 内走 ShareOut/SaveImage 分享（a[download] 在 Capacitor WebView 会触发 blob: 导航把页面重载——老板真机卡死根因 2）。浏览器兜底 a[download]。 */
+            var cap = window.Capacitor;
+            var sp = (cap && cap.Plugins && cap.Plugins.SaveImage) || null;
+            var u8 = r.bytes instanceof Uint8Array ? r.bytes : new Uint8Array(r.bytes);
+            var done = function () { hideWait(); toast('已导出 ' + r.name); };
+            if (window.ShareOut && sp) {
+                showWait('导出 Marks：唤起分享…');
+                window.ShareOut.send({ bytes: u8, filename: r.name, mime: mime })
+                    .then(function (res) {
+                        done();
+                        if (res && res.volumes > 1) toast('已导出 ' + res.volumes + ' 卷');
+                    })
+                    .catch(function (eSh) {
+                        done();
+                        toast('分享失败：' + (eSh && eSh.message || eSh), true);
+                    });
+            } else if (sp && sp.shareFile) {
+                showWait('导出 Marks：准备分享…');
+                var b64 = '';
+                var CH = 32768;
+                for (var bi = 0; bi < u8.length; bi += CH) {
+                    b64 += btoa(String.fromCharCode.apply(null, u8.subarray(bi, Math.min(bi + CH, u8.length))));
+                }
+                sp.shareFile({ data: b64, filename: r.name, mime: mime })
+                    .then(function () { done(); })
+                    .catch(function (eSh2) { done(); toast('分享失败：' + (eSh2 && eSh2.message || eSh2), true); });
+            } else {
+                hideWait();
+                var blob = new Blob([u8], { type: mime });
+                var url = URL.createObjectURL(blob);
+                var a = document.createElement('a');
+                a.href = url;
+                a.download = r.name;
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 300);
+                toast('已导出 ' + r.name);
+            }
         } catch (eExp) {
             hideWait();
             console.error('[scene-export] failed', eExp);
