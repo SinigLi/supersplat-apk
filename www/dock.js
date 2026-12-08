@@ -146,6 +146,8 @@ waitUI(function () {
   const DIR_NAME = '导演台';
   // v12：角色下拉（人物库）+ 动作下拉 + 颜色下拉；删除/添加场景移入面板
   const DIR_PANEL_HTML =
+    // v101 MYT-0007：卡组行（选择全局角色卡组，遮罩导出用）
+    '<div class="sd-dir-row"><button class="sd-dir-btn sd-dir-cg" data-act="cgroup" title="选择角色卡组（绑定角色卡，遮罩导出用）">🎭 <span class="sd-dir-cg-name">选择卡组</span></button></div>' +
     '<div class="sd-dir-row"><select class="sd-dir-chars" title="角色库"></select>' +
     '<button class="sd-dir-btn" data-act="add" title="在 3D 游标处摆放人偶">🧍</button></div>' +
     '<div class="sd-dir-row"><select class="sd-dir-clips" title="动作"></select>' +
@@ -204,6 +206,179 @@ waitUI(function () {
       });
     }
 
+    /* ===== v101 MYT-0007：卡组桥 + 两个选择器 + 人偶按卡改名 ===== */
+    // 卡组读写桥：工程粒度 charGroupRef 存 localStorage（快照侧由 projects-ui 并入 state），
+    // 数据本体走 CCG 全局卡组库（与音频打标同源）
+    const cgKey = () => 'moyutai-scene-cg-' + (window.__sceneProjectName || 'default');
+    const __sceneCards = {
+      hasGroup() { return !!localStorage.getItem(cgKey()); },
+      ref() { return localStorage.getItem(cgKey()) || ''; },
+      setRef(gid) { if (gid) localStorage.setItem(cgKey(), gid); else localStorage.removeItem(cgKey()); },
+      cards() {
+        const ref = this.ref();
+        if (!ref || !window.CCG) return [];
+        const d = window.CCG.get(ref);
+        return (d && d.cards) || [];
+      },
+      cardById(id) { return this.cards().filter(function (c) { return c.id === id; })[0] || null; }
+    };
+    window.__sceneCards = __sceneCards;
+
+    function cgName() {
+      const ref = __sceneCards.ref();
+      if (!ref || !window.CCG) return '';
+      const g = window.CCG.list().filter(function (x) { return x.id === ref; })[0];
+      return g ? g.name : '';
+    }
+
+    // 复用 cardgroups-ui 的 cgm-sheet 样式（该模块加载即注入），只建 DOM
+    function makeSheet(title) {
+      const mask = document.createElement('div');
+      mask.className = 'cgm-sheet open';
+      mask.innerHTML =
+        '<div class="cgm-mask"></div>' +
+        '<div class="cgm-card">' +
+        '<div class="cgm-grab"></div>' +
+        '<div class="cgm-head"><div class="ttl">' + title + '</div><button class="cgm-x" data-close>✕</button></div>' +
+        '<div class="cgm-body"></div>' +
+        '</div>';
+      document.body.appendChild(mask);
+      const closeMe = () => { if (mask.parentNode) mask.parentNode.removeChild(mask); };
+      mask.querySelector('.cgm-mask').addEventListener('click', closeMe);
+      mask.querySelector('[data-close]').addEventListener('click', closeMe);
+      return { mask: mask, body: mask.querySelector('.cgm-body'), closeMe: closeMe };
+    }
+
+    // 选全局卡组（TC-601）：列出 CCG.list，点选写 ref
+    function openGroupPickerDock() {
+      if (!window.CCG) { showMsg('卡组模块未加载'); return; }
+      const sheet = makeSheet('选择角色卡组（3D 场景绑定）');
+      const groups = window.CCG.list();
+      if (!groups.length) {
+        const e0 = document.createElement('div');
+        e0.className = 'cgm-empty';
+        e0.textContent = '暂无全局卡组。去开始页「🎭 角色卡」创建';
+        sheet.body.appendChild(e0);
+        return;
+      }
+      const cur = __sceneCards.ref();
+      groups.forEach(function (g) {
+        const it = document.createElement('div');
+        it.className = 'cg-item';
+        if (g.id === cur) it.style.cssText = 'border-color:#7c6cf0;background:rgba(124,108,240,.08)';
+        it.innerHTML = '<div class="cg-ico">📚</div>';
+        const main = document.createElement('div');
+        main.className = 'cg-main';
+        main.innerHTML = '<div class="cg-name">' + g.name + '</div>' +
+          '<div class="cg-meta"><b>' + ((g.data && g.data.cards) || []).length + '</b> 个角色</div>';
+        it.appendChild(main);
+        if (g.id === cur) {
+          const b = document.createElement('span');
+          b.textContent = '✓ 使用中';
+          b.style.cssText = 'font-size:12px;color:#9d8fff';
+          it.appendChild(b);
+        }
+        it.addEventListener('click', function () {
+          __sceneCards.setRef(g.id);
+          refreshCgRow();
+          sheet.closeMe();
+          showMsg('已选卡组「' + g.name + '」');
+        });
+        sheet.body.appendChild(it);
+      });
+    }
+
+    // 选角色卡（TC-603）：点卡 → 回调（人偶落地 + 改名在调用方）
+    function openCardPickDock(onPick) {
+      const cards = __sceneCards.cards();
+      if (!cards.length) { showMsg('当前卡组没有角色卡'); return; }
+      const sheet = makeSheet('选择角色（人偶名将使用卡名）');
+      cards.forEach(function (c) {
+        const it = document.createElement('div');
+        it.className = 'cg-item';
+        it.innerHTML = '<div class="cg-ico">🎭</div>';
+        const main = document.createElement('div');
+        main.className = 'cg-main';
+        main.innerHTML = '<div class="cg-name">' + (c.name || '未命名') + '</div>';
+        it.appendChild(main);
+        it.addEventListener('click', function () { sheet.closeMe(); onPick(c); });
+        sheet.body.appendChild(it);
+      });
+    }
+
+    // 最新一只人偶按卡名去重改名；同名 → _N 下标（老板定稿：不用不知名后缀）
+    function renamePuppetToCard(d, card) {
+      const pup = d.puppets[d.puppets.length - 1];
+      if (!pup) { showMsg('摆放失败'); return; }
+      pup.cardId = card.id;
+      const base = card.name || '角色';
+      const taken = {};
+      d.puppets.forEach(function (p) {
+        if (p === pup) return;
+        const n = p.name || '';
+        const m = n.match(/^(.*)_(\d+)$/);
+        if (m && m[1] === base) taken[+m[2]] = true;
+        else if (n === base) taken[0] = true;
+      });
+      let idx = 0;
+      while (taken[idx]) idx++;
+      const finalName = idx === 0 ? base : base + '_' + idx;
+      pup.name = finalName;
+      pup.entity.name = finalName;
+      document.dispatchEvent(new CustomEvent('director-state', { detail: { what: 'puppet', info: d.info() } }));
+      showMsg('已摆放「' + finalName + '」');
+    }
+
+    // 已有人偶改绑/解绑（TC-605/TC-621）：选中即弹
+    function openRebindSheet() {
+      const d = window.__director;
+      const pup = d && d.selected ? d.selected : null;
+      if (!pup) { showMsg('先选中一只人偶'); return; }
+      const sheet = makeSheet('改绑角色 — ' + (pup.name || ''));
+      const cards = __sceneCards.cards();
+      if (!cards.length) {
+        const e1 = document.createElement('div');
+        e1.className = 'cgm-empty';
+        e1.textContent = '当前卡组没有角色卡';
+        sheet.body.appendChild(e1);
+      }
+      cards.forEach(function (c) {
+        const it = document.createElement('div');
+        it.className = 'cg-item';
+        it.innerHTML = '<div class="cg-ico">🎭</div>';
+        const main = document.createElement('div');
+        main.className = 'cg-main';
+        main.innerHTML = '<div class="cg-name">' + (c.name || '未命名') + '</div>';
+        it.appendChild(main);
+        it.addEventListener('click', function () {
+          pup.cardId = c.id;
+          sheet.closeMe();
+          document.dispatchEvent(new CustomEvent('director-state', { detail: { what: 'puppet', info: d.info() } }));
+          showMsg('已改绑「' + (c.name || '') + '」（原名保留）');
+        });
+        sheet.body.appendChild(it);
+      });
+      const ub = document.createElement('div');
+      ub.className = 'cg-item';
+      ub.innerHTML = '<div class="cg-ico">🚫</div>';
+      const um = document.createElement('div');
+      um.className = 'cg-main';
+      um.innerHTML = '<div class="cg-name">解绑（不参与遮罩导出）</div>';
+      ub.appendChild(um);
+      ub.addEventListener('click', function () {
+        delete pup.cardId;
+        sheet.closeMe();
+        document.dispatchEvent(new CustomEvent('director-state', { detail: { what: 'puppet', info: d.info() } }));
+        showMsg('已解绑');
+      });
+      sheet.body.appendChild(ub);
+    }
+
+    function refreshCgRow() {
+      const nameEl = panel.querySelector('.sd-dir-cg-name');
+      if (nameEl) nameEl.textContent = cgName() || '选择卡组';
+    }
+    panel.__sdRefreshCg = refreshCgRow;
     // v12b：面板打开时立即填充（此前只在 director-state 事件里填，
     // 首次进入导演台、还没任何状态事件 → 角色列表空）
     function refreshAll(preload) {
@@ -219,6 +394,7 @@ waitUI(function () {
     }
     panel.__sdRefresh = refreshAll;
     refreshAll();
+    refreshCgRow();
     // 模块可能比面板晚就绪：轮询到 __director 出现后立刻灌一次列表
     let bootTries = 0;
     const bootTimer = setInterval(() => {
@@ -234,9 +410,17 @@ waitUI(function () {
       if (!d) { showMsg('导演台模块未就绪'); return; }
       const act = b.dataset.act;
       if (act === 'add') {
-        // v35：方块也是角色（box.glb，第五个内置角色），统一走人偶摆放入口
-        const r = d.addPuppet();
-        showMsg(r === 'loading' ? '模型资源加载中…' : (charSel.value === 'box' ? '方块已在游标处生成' : '人偶已在游标处生成'));
+        // v101 MYT-0007 F-01b：已选卡组 → 从卡选角色（人偶名=卡名）；未选 → 提示先选卡组（TC-604 预裁定）
+        if (!window.__sceneCards || !window.__sceneCards.hasGroup()) {
+          showMsg('先选择角色卡组，再摆放人偶');
+          openGroupPickerDock();
+        } else {
+          openCardPickDock(function (card) {
+            const r = d.addPuppet();
+            if (r === 'loading') { showMsg('模型资源加载中…'); return; }
+            renamePuppetToCard(d, card);
+          });
+        }
       } else if (act === 'move') {
         const r = d.armPlacePuppet();
         showMsg(r === 'loading' ? '人偶资源加载中…' : (r === 'place-puppet' ? '点击画布放置人偶（再点取消）' : '已取消放置'));
@@ -247,6 +431,10 @@ waitUI(function () {
         showMsg(r === 'ok' ? '已删除选中对象（可撤销）' : '没有可删除的对象');
       } else if (act === 'scene') {
         toggleSceneSheet();
+      } else if (act === 'cgroup') {
+        openGroupPickerDock();
+      } else if (act === 'rebind') {
+        openRebindSheet();
       } else if (act === 'playpause') {
         const i = d.info();
         if (i.playing) { d.pause(); showMsg('已暂停'); }
@@ -1738,6 +1926,7 @@ waitUI(function () {
     list.forEach((p) => {
       const row = makeShell(
         '<span class="sd-pup-name">🧍 ' + p.name + (p.clipLabel ? ' · ' + p.clipLabel : '') + (p.playing ? ' ▶' : '') + '</span>' +
+        '<span class="sd-pup-cg" title="改绑角色卡（遮罩导出用）">🎭</span>' +
         '<span class="sd-pup-eye" title="显示/隐藏">' + (p.visible ? '👁' : '🚫') + '</span>' +
         '<span class="sd-pup-lock" title="禁止选中">' + (p.locked ? '🔒' : '🔓') + '</span>' +
         '<span class="sd-pup-del" title="删除">🗑</span>',
@@ -1746,7 +1935,10 @@ waitUI(function () {
         e.stopPropagation();
         const dd = window.__director;
         if (!dd) return;
-        if (e.target.classList.contains('sd-pup-eye')) {
+        if (e.target.classList.contains('sd-pup-cg')) {
+          dd.selectPuppetById(p.id);
+          openRebindSheet();
+        } else if (e.target.classList.contains('sd-pup-eye')) {
           dd.setPuppetVisible(p.id, !p.visible);
         } else if (e.target.classList.contains('sd-pup-lock')) {
           dd.setPuppetLocked(p.id, !p.locked);
