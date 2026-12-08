@@ -43,6 +43,7 @@
     /* ===================== DOM ===================== */
 
     var page, listEl, emptyEl, barEl, toastEl, crumbEl, gbarEl, cancelBtn, gateBadge;
+    var cgBtn, marksBtn; /* v101b MYT-0007：顶栏卡组/导出钮（showEditorPage 按 mode 显隐） */
 
     function el(tag, cls, text) {
         var e = document.createElement(tag);
@@ -143,12 +144,16 @@
         barEl = el('div', 'pj-bar');
         var saveBtn = el('button', 'pj-bar-btn', '💾 保存');
         saveBtn.addEventListener('click', function () { saveProject(); });
+        /* v101b MYT-0007：卡组按钮进顶栏（老板 21:20 裁定 1：保存/返回那组） */
+        cgBtn = el('button', 'pj-bar-btn', '🎭 选择卡组');
+        cgBtn.addEventListener('click', function () { openGroupPickerBar(); });
         /* v101 MYT-0007：3D 场景 marks 导出（卡组绑定后一键出遮罩包） */
-        var marksBtn = el('button', 'pj-bar-btn', '⬇ 导出 Marks');
+        marksBtn = el('button', 'pj-bar-btn', '⬇ 导出 Marks');
         marksBtn.addEventListener('click', function () { onExportMarksClick(); });
         var backBtn = el('button', 'pj-bar-btn', '← 返回');
         backBtn.addEventListener('click', function () { backToProjects(); });
         barEl.appendChild(saveBtn);
+        barEl.appendChild(cgBtn);
         barEl.appendChild(marksBtn);
         barEl.appendChild(backBtn);
         document.body.appendChild(barEl);
@@ -359,6 +364,10 @@
     function showEditorPage() {
         page.classList.remove('open');
         barEl.classList.add('open');
+        /* v101b MYT-0007：卡组/导出按钮只对 3D（model）工程亮——音视频/图片工程路由走了 AV/IMG，到不了这里，护一手 */
+        var isModel = projectModeOf(currentProject) === 'model';
+        if (cgBtn) cgBtn.style.display = isModel ? '' : 'none';
+        if (marksBtn) marksBtn.style.display = isModel ? '' : 'none';
         syncEditorBar();
     }
 
@@ -1215,11 +1224,15 @@
     }
 
     async function sceneExportMarks() {
+        var SLOG = function (m) { console.log('[scene-export] ' + m); try { showWait('导出 Marks：' + m); } catch (eW) { } };
+        SLOG('检查导演台…');
         var d = window.__director;
         if (!d || !d.projectSnapshot) { toast('导演台未就绪'); return { ok: false }; }
+        SLOG('取场景快照…');
         var snap = snapshotNow();
         if (!snap) { toast('场景状态未就绪'); return { ok: false }; }
         var puppets = (d.puppets || []).filter(function (p) { return p.cardId; });
+        SLOG('绑定人偶 ' + puppets.length + ' 只，镜头 ' + ((d.shots || []).length) + ' 个');
         var hasMask = puppets.length > 0;
         var named = hasMask ? sceneDedupeNames(puppets) : [];
         var byId = {};
@@ -1265,11 +1278,20 @@
                     d.scene.forceRender = true;
                     /* 尺寸按 renderShot 实参链（QA 意见 4）：1280 → min(maxTextureSize) → 按 aspect 算高 */
                     var w = Math.max(1, Math.min(1280, Number(d.scene.graphicsDevice.maxTextureSize) || 4096));
-                    var aspect = shot.aspect || (16 / 9);
+                    /* shot.aspect 是 "16:9" 字符串（引擎 addShot 定值）——按 renderShot 的 lk() 同口径换算成数值 */
+                    var aspStr = String(shot.aspect || '16:9');
+                    var ap = aspStr.split(':');
+                    var aspect = (ap.length === 2 && Number(ap[0]) > 0 && Number(ap[1]) > 0) ? (Number(ap[0]) / Number(ap[1])) : (16 / 9);
                     var h = Math.max(1, Math.round(w / aspect));
                     try {
-                        var data = await d.events.invoke('render.offscreen', w, h);
+                        SLOG('渲染 shot=' + shot.id + ' 人偶=' + targetName + ' (' + w + 'x' + h + ')…');
+                        var data = await Promise.race([
+                            d.events.invoke('render.offscreen', w, h),
+                            new Promise(function (res) { setTimeout(function () { res(null); }, 8000); })
+                        ]);
+                        if (!data) console.error('[scene-export] render.offscreen 超时/空响应 shot=' + shot.id + ' puppet=' + targetName);
                         if (data && data.length) {
+                            SLOG('遮罩编码 shot=' + shot.id + ' 人偶=' + targetName + ' (' + data.length + 'B)…');
                             var path = 'masks/' + shot.id + '/0/' + targetName + '.png';
                             var png = await maskPngFromRgba(data, w, h);
                             if (png) {
@@ -1302,6 +1324,7 @@
         marks.marks = marksArr;
         marks.chars = chars;
 
+        SLOG('打包 marks.json（chars=' + chars.length + '，遮罩=' + Object.keys(pngByPath).length + '）…');
         var text = JSON.stringify(marks);
         var name = sceneExportName(hasMask);
         var bytes;
@@ -1317,6 +1340,15 @@
     }
 
     window.__sceneMarksExport = { run: sceneExportMarks };
+    /* v101b：顶栏「选择卡组」——复用 cgm-sheet 全局卡组选择器（与导演台/音频同源），
+     * 选定写 moyutai-scene-cg-<工程>，工程持久化链路已通（saveProject 并入 sceneCharGroupRef） */
+    function openGroupPickerBar() {
+        if (!currentProject) { toast('先打开一个 3D 工程'); return; }
+        if (!window.__openSceneGroupPicker) { toast('卡组选择器未就绪（dock.js 未加载）'); return; }
+        window.__openSceneGroupPicker(function (gid, gname) {
+            toast('已选卡组「' + (gname || gid) + '」（保存工程后随工程保留）');
+        });
+    }
     /* v101 MYT-0007：导出按钮动作 —— run + 浏览器下载（fflate zip / 裸 json） */
     async function onExportMarksClick() {
         if (!window.__sceneMarksExport) { toast('导出模块未加载'); return; }

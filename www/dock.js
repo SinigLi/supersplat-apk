@@ -152,7 +152,8 @@ waitUI(function () {
     '<button class="sd-dir-btn" data-act="add" title="在 3D 游标处摆放人偶">🧍</button></div>' +
     '<div class="sd-dir-row"><select class="sd-dir-clips" title="动作"></select>' +
     '<button class="sd-dir-btn" data-act="playpause" title="播放/暂停">⏯</button></div>' +
-    '<div class="sd-dir-row"><select class="sd-dir-tints" title="颜色"></select></div>' +
+    '<div class="sd-dir-row"><select class="sd-dir-tints" title="颜色"></select>' +
+    '<button class="sd-dir-btn sd-dir-tag" data-act="tagchar" title="角色打标：把选中人偶改绑到其他角色卡（遮罩导出用）">🎭 角色打标</button></div>' +
     '<div class="sd-dir-row"><button class="sd-dir-btn" data-act="import" title="导入资产（泼溅 / 3D 模型，按后缀自动识别）">📥</button>' +
     '<button class="sd-dir-btn" data-act="delete" title="删除选中对象">🗑</button>' +
     '<button class="sd-dir-btn sd-dir-scene" data-act="scene" data-role="scene-toggle" title="资产列表（人偶/道具/泼溅）">🗂 资产列表</button></div>' +
@@ -419,6 +420,24 @@ waitUI(function () {
             const r = d.addPuppet();
             if (r === 'loading') { showMsg('模型资源加载中…'); return; }
             renamePuppetToCard(d, card);
+          });
+        }
+      } else if (act === 'tagchar') {
+        // v101b 老板裁定 2：已有人偶改绑（角色打标）。未选人偶先提示
+        if (!window.__sceneCards || !window.__sceneCards.hasGroup()) {
+          showMsg('先选择角色卡组，再打标角色');
+          openGroupPickerDock();
+        } else {
+          const selMeta = (d.listPuppets ? d.listPuppets() : []).filter(function (p) { return p.selected; })[0];
+          const sel = selMeta ? (d.puppets || []).filter(function (p) { return p.id === selMeta.id; })[0] : null;
+          if (!sel) { showMsg('先点选一个人偶，再按「角色打标」'); return; }
+          openCardPickDock(function (card) {
+            const old = sel.name;
+            if (d.renamePuppetToCard) { d.renamePuppetToCard(sel.id, card.name); }
+            sel.cardId = card.id;
+            if (sel.name === old) showMsg('已打标「' + card.name + '」');
+            else showMsg('已打标「' + card.name + '」（人偶已改名）');
+            renderPuppetList();
           });
         }
       } else if (act === 'move') {
