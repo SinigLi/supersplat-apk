@@ -143,9 +143,13 @@
         barEl = el('div', 'pj-bar');
         var saveBtn = el('button', 'pj-bar-btn', '💾 保存');
         saveBtn.addEventListener('click', function () { saveProject(); });
+        /* v101 MYT-0007：3D 场景 marks 导出（卡组绑定后一键出遮罩包） */
+        var marksBtn = el('button', 'pj-bar-btn', '⬇ 导出 Marks');
+        marksBtn.addEventListener('click', function () { onExportMarksClick(); });
         var backBtn = el('button', 'pj-bar-btn', '← 返回');
         backBtn.addEventListener('click', function () { backToProjects(); });
         barEl.appendChild(saveBtn);
+        barEl.appendChild(marksBtn);
         barEl.appendChild(backBtn);
         document.body.appendChild(barEl);
         // 条子建好后补两帧再量一次：字体/安全区会改变它的高度
@@ -1020,6 +1024,12 @@
             }
 
             var d = window.__director;
+            /* v101 MYT-0007：回填场景卡组引用（TC-602 持久化） */
+            try {
+              var __cgKey = 'moyutai-scene-cg-' + name;
+              if (state && state.sceneCharGroupRef) localStorage.setItem(__cgKey, state.sceneCharGroupRef);
+              else localStorage.removeItem(__cgKey);
+            } catch (eCg2) { /* 忽略 */ }
             if (d && d.restoreProject) {
                 setWait('打开工程：还原场景…');
                 var r = await d.restoreProject(state, files);
@@ -1105,6 +1115,12 @@
                 totalBytes += f.bytes.length;
             }
 
+            /* v101 MYT-0007：3D 工程绑定的全局卡组引用并入 state（restore 不感知，仅导出/续用） */
+            try {
+              var __cgKey = 'moyutai-scene-cg-' + currentProject;
+              var __cgRef = localStorage.getItem(__cgKey);
+              if (__cgRef) snap.sceneCharGroupRef = __cgRef;
+            } catch (eCg) { /* 无卡组引用照常保存 */ }
             var stBytes = new TextEncoder().encode(JSON.stringify(snap));
             await store().write(p.state, stBytes);
 
@@ -1142,6 +1158,188 @@
         if (n > 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + 'MB';
         if (n > 1024) return (n / 1024).toFixed(0) + 'KB';
         return n + 'B';
+    }
+
+    /* ===================== v101 MYT-0007：3D 场景 marks 导出 ===================== */
+    /* 按 shot 导出一组角色遮罩：复用导演台离屏渲染（render.offscreen）。
+     * 命名（QA TC-615 定稿）：marks-scene-<工程>.json（无绑定）/ marks-scene-<工程>-<时间戳>.zip（含遮罩）
+     * zip 结构对齐视频打标：marks.json + masks/<shotId>/0/<人偶名>.png（帧号恒 0）
+     * 极性（TC-610）：黑底不透明 + 人偶形状 alpha=0（与视频 v56b、替换脚本 ImageOps.invert(alpha) 消费一致）。
+     * chars 条目：name（人偶名，含 _N 去重后缀）/ mask（相对路径）/ cardId / global_desc / prompt_extend
+     */
+    function sceneExportName(hasMask) {
+        var ts = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+        return 'marks-scene-' + String(currentProject).replace(/[\\/:*?"<>|]/g, '_') +
+            (hasMask ? '-' + ts + '.zip' : '.json');
+    }
+
+    function sceneSafeName(n) {
+        return String(n || '').replace(/[\\/:*?"<>|\s]+/g, '_');
+    }
+
+    /* 同 shot 内按 name 去重：重名 → _1/_2 下标（老板定稿：不用不知名后缀）。
+     * 遍历顺序 = 导演台 puppets 数组序（与摆放序一致），首个保留原名。 */
+    function sceneDedupeNames(puppets) {
+        var count = {};
+        var out = [];
+        puppets.forEach(function (p) {
+            var m = sceneSafeName(p.name).match(/^(.*)_(\d+)$/);
+            var core = m ? m[1] : sceneSafeName(p.name);
+            if (count[core] === undefined) { count[core] = 0; out.push({ id: p.id, name: core }); }
+            else { count[core] += 1; out.push({ id: p.id, name: core + '_' + count[core] }); }
+        });
+        return out;
+    }
+
+    /* 遮罩 PNG：RGBA byte 数组 → 黑底不透明 + 形状 alpha=0 canvas PNG。
+     * a>127 视为人偶像素（抗锯齿边归形状侧，符合 QA 意见 3 的 2px 羽化带不判失败）。 */
+    function maskPngFromRgba(rgba, w, h) {
+        return new Promise(function (res) {
+            var cv = document.createElement('canvas');
+            cv.width = w; cv.height = h;
+            var ctx = cv.getContext('2d');
+            var img = ctx.createImageData(w, h);
+            for (var i = 0; i < rgba.length; i += 4) {
+                var on = rgba[i + 3] > 127;
+                img.data[i] = 0;
+                img.data[i + 1] = 0;
+                img.data[i + 2] = 0;
+                img.data[i + 3] = on ? 0 : 255;
+            }
+            ctx.putImageData(img, 0, 0);
+            cv.toBlob(function (b) {
+                if (!b) { res(null); return; }
+                b.arrayBuffer().then(function (ab) { res(new Uint8Array(ab)); });
+            }, 'image/png');
+        });
+    }
+
+    async function sceneExportMarks() {
+        var d = window.__director;
+        if (!d || !d.projectSnapshot) { toast('导演台未就绪'); return { ok: false }; }
+        var snap = snapshotNow();
+        if (!snap) { toast('场景状态未就绪'); return { ok: false }; }
+        var puppets = (d.puppets || []).filter(function (p) { return p.cardId; });
+        var hasMask = puppets.length > 0;
+        var named = hasMask ? sceneDedupeNames(puppets) : [];
+        var byId = {};
+        named.forEach(function (n) { byId[n.id] = n.name; });
+
+        /* 卡组数据（global_desc / prompt_extend）——与音频链路同源（CCG 全局卡组库） */
+        var cgRef = null;
+        try { cgRef = localStorage.getItem('moyutai-scene-cg-' + currentProject); } catch (eCg) { }
+        var cards = [];
+        if (cgRef && window.CCG) {
+            var gd = window.CCG.get(cgRef);
+            cards = (gd && gd.cards) || [];
+        }
+        var cardById = {};
+        cards.forEach(function (c) { cardById[c.id] = c; });
+
+        var marks = { version: 1, mode: 'scene', project: currentProject, exportedAt: new Date().toISOString() };
+        var marksArr = [], chars = [];
+        var pngByPath = {};
+
+        /* 逐 shot 渲染：每个 shot 一组遮罩（老板裁定 1） */
+        for (var si = 0; si < (d.shots || []).length; si++) {
+            var shot = d.shots[si];
+            var savedEnabled = d.puppets.map(function (p) { return p.entity.enabled; });
+            var markersDisabled = [];
+            try {
+                d.shotMarkers.forEach(function (m) { if (m && m.enabled) { markersDisabled.push(m); m.enabled = false; } });
+                if (d.selectionMarker && d.selectionMarker.enabled) { markersDisabled.push(d.selectionMarker); d.selectionMarker.enabled = false; }
+                if (d.cursorRoot && d.cursorRoot.enabled) { markersDisabled.push(d.cursorRoot); d.cursorRoot.enabled = false; }
+
+                for (var pi = 0; pi < puppets.length; pi++) {
+                    var target = puppets[pi];
+                    var targetName = byId[target.id];
+                    if (!targetName) continue;
+                    var isGone = [];
+                    d.puppets.forEach(function (p) {
+                        if (p !== target && p.entity.enabled) { p.entity.enabled = false; isGone.push(p); }
+                    });
+                    d.props.forEach(function (p) {
+                        if (p.entity.enabled) { p.entity.enabled = false; isGone.push(p); }
+                    });
+                    target.entity.enabled = true;
+                    d.scene.forceRender = true;
+                    /* 尺寸按 renderShot 实参链（QA 意见 4）：1280 → min(maxTextureSize) → 按 aspect 算高 */
+                    var w = Math.max(1, Math.min(1280, Number(d.scene.graphicsDevice.maxTextureSize) || 4096));
+                    var aspect = shot.aspect || (16 / 9);
+                    var h = Math.max(1, Math.round(w / aspect));
+                    try {
+                        var data = await d.events.invoke('render.offscreen', w, h);
+                        if (data && data.length) {
+                            var path = 'masks/' + shot.id + '/0/' + targetName + '.png';
+                            var png = await maskPngFromRgba(data, w, h);
+                            if (png) {
+                                pngByPath[path] = png;
+                                if (!marksArr.some(function (m) { return m.seg === shot.id; })) {
+                                    marksArr.push({ seg: shot.id, at: 0, at_frame: 0 });
+                                }
+                                var card = cardById[target.cardId] || {};
+                                chars.push({
+                                    name: targetName,
+                                    mask: path,
+                                    cardId: target.cardId,
+                                    global_desc: card.global_desc || card.orig_char_desc || '',
+                                    prompt_extend: card.prompt_extend || ''
+                                });
+                            }
+                        }
+                    } catch (eMask) {
+                        console.error('[scene-export] mask render failed', eMask);
+                    }
+                    isGone.forEach(function (p) { p.entity.enabled = true; });
+                }
+            } finally {
+                markersDisabled.forEach(function (m) { m.enabled = true; });
+                savedEnabled.forEach(function (en, idx2) { d.puppets[idx2].entity.enabled = en; });
+                d.scene.forceRender = true;
+            }
+        }
+
+        marks.marks = marksArr;
+        marks.chars = chars;
+
+        var text = JSON.stringify(marks);
+        var name = sceneExportName(hasMask);
+        var bytes;
+        if (hasMask) {
+            if (!window.fflate) { toast('fflate 未加载，无法打包遮罩', true); return { ok: false }; }
+            var entries = { 'marks.json': window.fflate.strToU8(text) };
+            Object.keys(pngByPath).forEach(function (p) { entries[p] = pngByPath[p]; });
+            bytes = window.fflate.zipSync(entries, { level: 6 });
+        } else {
+            bytes = new TextEncoder().encode(text);
+        }
+        return { ok: true, name: name, bytes: bytes };
+    }
+
+    window.__sceneMarksExport = { run: sceneExportMarks };
+    /* v101 MYT-0007：导出按钮动作 —— run + 浏览器下载（fflate zip / 裸 json） */
+    async function onExportMarksClick() {
+        if (!window.__sceneMarksExport) { toast('导出模块未加载'); return; }
+        try {
+            showWait('导出 Marks：渲染遮罩…');
+            var r = await window.__sceneMarksExport.run();
+            hideWait();
+            if (!r || !r.ok) return;
+            var mime = r.name.endsWith('.zip') ? 'application/zip' : 'application/json';
+            var blob = new Blob([r.bytes], { type: mime });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = r.name;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 300);
+            toast('已导出 ' + r.name);
+        } catch (eExp) {
+            hideWait();
+            console.error('[scene-export] failed', eExp);
+            toast('导出失败：' + (eExp && eExp.message ? eExp.message : '未知错误'));
+        }
     }
 
     async function captureThumb() {
