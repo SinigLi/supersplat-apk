@@ -1223,6 +1223,33 @@
         });
     }
 
+    /* v104：renderShot 返回预览 dataUrl → 载入 → 逐像素极性翻转（黑底 alpha=255 + 形状 alpha=0，TC-610 口径） */
+    function maskPngFromDataUrl(dataUrl) {
+        return new Promise(function (res) {
+            var im = new Image();
+            im.onload = function () {
+                var w = im.naturalWidth, h = im.naturalHeight;
+                var cv = document.createElement('canvas');
+                cv.width = w; cv.height = h;
+                var ctx = cv.getContext('2d');
+                ctx.drawImage(im, 0, 0);
+                var d = ctx.getImageData(0, 0, w, h);
+                for (var i = 0; i < d.data.length; i += 4) {
+                    var on = d.data[i + 3] > 127;
+                    d.data[i] = 0; d.data[i + 1] = 0; d.data[i + 2] = 0;
+                    d.data[i + 3] = on ? 0 : 255;
+                }
+                ctx.putImageData(d, 0, 0);
+                cv.toBlob(function (b) {
+                    if (!b) { res(null); return; }
+                    b.arrayBuffer().then(function (ab) { res(new Uint8Array(ab)); });
+                }, 'image/png');
+            };
+            im.onerror = function () { res(null); };
+            im.src = dataUrl;
+        });
+    }
+
     async function sceneExportMarks() {
         var SLOG = function (m) { console.log('[scene-export] ' + m); try { showWait('导出 Marks：' + m); } catch (eW) { } };
         SLOG('检查导演台…');
@@ -1233,6 +1260,24 @@
         if (!snap) { toast('场景状态未就绪'); return { ok: false }; }
         var puppets = (d.puppets || []).filter(function (p) { return p.cardId; });
         SLOG('绑定人偶 ' + puppets.length + ' 只，镜头 ' + ((d.shots || []).length) + ' 个');
+        /* v104：无机位 → 用当前相机视角做虚拟机位（老板裁定：机位号 = 已有数+1） */
+        var exportShots = (d.shots || []).slice();
+        if (!exportShots.length) {
+            if (d.capturePose) {
+                var pose = d.capturePose();
+                var freeId = (d.nextShotId || 1);
+                exportShots = [{
+                    id: freeId,
+                    name: '机位' + freeId + '（自由视角）',
+                    pos: pose.pos, target: pose.target, fov: pose.fov,
+                    roll: 0, aspect: '16:9', clip: pose.clip,
+                    base: { near: pose.clip ? pose.clip.near : null, far: pose.clip ? pose.clip.far : null, fov: pose.fov, roll: 0, aspect: '16:9' }
+                }];
+                SLOG('未建机位：用当前视角导出（虚拟' + exportShots[0].name + '，不入工程）');
+            } else {
+                SLOG('无机位且引擎不支持取视角，仅导出 JSON');
+            }
+        }
         var hasMask = puppets.length > 0;
         var named = hasMask ? sceneDedupeNames(puppets) : [];
         var byId = {};
@@ -1254,15 +1299,10 @@
         var pngByPath = {};
 
         /* 逐 shot 渲染：每个 shot 一组遮罩（老板裁定 1） */
-        for (var si = 0; si < (d.shots || []).length; si++) {
-            var shot = d.shots[si];
+        for (var si = 0; si < exportShots.length; si++) {
+            var shot = exportShots[si];
             var savedEnabled = d.puppets.map(function (p) { return p.entity.enabled; });
-            var markersDisabled = [];
             try {
-                d.shotMarkers.forEach(function (m) { if (m && m.enabled) { markersDisabled.push(m); m.enabled = false; } });
-                if (d.selectionMarker && d.selectionMarker.enabled) { markersDisabled.push(d.selectionMarker); d.selectionMarker.enabled = false; }
-                if (d.cursorRoot && d.cursorRoot.enabled) { markersDisabled.push(d.cursorRoot); d.cursorRoot.enabled = false; }
-
                 for (var pi = 0; pi < puppets.length; pi++) {
                     var target = puppets[pi];
                     var targetName = byId[target.id];
@@ -1276,37 +1316,28 @@
                     });
                     target.entity.enabled = true;
                     d.scene.forceRender = true;
-                    /* 尺寸按 renderShot 实参链（QA 意见 4）：1280 → min(maxTextureSize) → 按 aspect 算高 */
-                    var w = Math.max(1, Math.min(1280, Number(d.scene.graphicsDevice.maxTextureSize) || 4096));
-                    /* shot.aspect 是 "16:9" 字符串（引擎 addShot 定值）——按 renderShot 的 lk() 同口径换算成数值 */
-                    var aspStr = String(shot.aspect || '16:9');
-                    var ap = aspStr.split(':');
-                    var aspect = (ap.length === 2 && Number(ap[0]) > 0 && Number(ap[1]) > 0) ? (Number(ap[0]) / Number(ap[1])) : (16 / 9);
-                    var h = Math.max(1, Math.round(w / aspect));
                     try {
-                        SLOG('渲染 shot=' + shot.id + ' 人偶=' + targetName + ' (' + w + 'x' + h + ')…');
-                        var data = await Promise.race([
-                            d.events.invoke('render.offscreen', w, h),
-                            new Promise(function (res) { setTimeout(function () { res(null); }, 8000); })
-                        ]);
-                        if (!data) console.error('[scene-export] render.offscreen 超时/空响应 shot=' + shot.id + ' puppet=' + targetName);
-                        if (data && data.length) {
-                            SLOG('遮罩编码 shot=' + shot.id + ' 人偶=' + targetName + ' (' + data.length + 'B)…');
+                        /* v104：渲染走引擎 renderShot（gotoShot 相机定位 + 150ms 稳定 + 标记隐藏 + PNG 直出），与预览同链 */
+                        SLOG('渲染 shot=' + shot.id + ' 人偶=' + targetName + '…');
+                        var rs = await d.renderShot(shot.id);
+                        if (!rs || !rs.ok || !rs.dataUrl) {
+                            console.error('[scene-export] renderShot 失败 shot=' + shot.id + ' puppet=' + targetName + ' reason=' + (rs && rs.reason));
+                            SLOG('渲染失败 shot=' + shot.id + ' 人偶=' + targetName);
+                        } else {
+                            /* 极性翻转（TC-610）：renderShot 出的是预览画面，遮罩要黑底+形状抠穿 */
+                            SLOG('遮罩编码 shot=' + shot.id + ' 人偶=' + targetName + ' (' + rs.width + 'x' + rs.height + ')…');
+                            var png = await maskPngFromDataUrl(rs.dataUrl);
+                            if (!png) console.error('[scene-export] 极性编码失败 shot=' + shot.id + ' puppet=' + targetName);
                             var path = 'masks/' + shot.id + '/0/' + targetName + '.png';
-                            var png = await maskPngFromRgba(data, w, h);
-                            if (png) {
-                                pngByPath[path] = png;
-                                if (!marksArr.some(function (m) { return m.seg === shot.id; })) {
-                                    marksArr.push({ seg: shot.id, at: 0, at_frame: 0 });
-                                }
-                                var card = cardById[target.cardId] || {};
-                                chars.push({
-                                    name: targetName,
-                                    mask: path,
-                                    cardId: target.cardId,
-                                    global_desc: card.global_desc || card.orig_char_desc || '',
-                                    prompt_extend: card.prompt_extend || ''
-                                });
+                            pngByPath[path] = png;
+                            var card = cardById[target.cardId] || {};
+                            var cEntry = { name: targetName, mask: path, cardId: target.cardId };
+                            if (card.global_desc) cEntry.global_desc = card.global_desc;
+                            if (card.prompt_extend) cEntry.prompt_extend = card.prompt_extend;
+                            if (!cEntry.global_desc && !cEntry.prompt_extend && card.orig_char_desc) cEntry.global_desc = card.orig_char_desc;
+                            chars.push(cEntry);
+                            if (marksArr.filter(function (m) { return m.seg === shot.id; }).length === 0) {
+                                marksArr.push({ seg: shot.id, type: 'scene' });
                             }
                         }
                     } catch (eMask) {
@@ -1315,7 +1346,6 @@
                     isGone.forEach(function (p) { p.entity.enabled = true; });
                 }
             } finally {
-                markersDisabled.forEach(function (m) { m.enabled = true; });
                 savedEnabled.forEach(function (en, idx2) { d.puppets[idx2].entity.enabled = en; });
                 d.scene.forceRender = true;
             }
@@ -1324,6 +1354,7 @@
         marks.marks = marksArr;
         marks.chars = chars;
 
+        if (freeShotId != null && d.removeShot) { try { d.removeShot(freeShotId); SLOG('临时机位已移除'); } catch (eRm) { } }
         SLOG('打包 marks.json（chars=' + chars.length + '，遮罩=' + Object.keys(pngByPath).length + '）…');
         var text = JSON.stringify(marks);
         var name = sceneExportName(hasMask);

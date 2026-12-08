@@ -59,10 +59,10 @@ ck('源码含 sceneDedupeNames', ui.includes('function sceneDedupeNames(puppets)
 ck('源码去重口径一致', ui.includes("out.push({ id: p.id, name: core + '_' + count[core] });"));
 ck('源码导出名 marks-scene-', ui.includes("'marks-scene-'"));
 ck('源码路径 masks/<shot>/0/', ui.includes("'masks/' + shot.id + '/0/' + targetName + '.png'"));
-ck('源码 chars 含 global_desc/prompt_extend', ui.includes("global_desc: card.global_desc || card.orig_char_desc || ''") && ui.includes("prompt_extend: card.prompt_extend || ''"));
+ck('源码 chars 含 global_desc/prompt_extend', ui.includes('cEntry.global_desc = card.global_desc;') && ui.includes('cEntry.prompt_extend = card.prompt_extend;'));
 ck('源码 seg=shot.id(int)', ui.includes('seg: shot.id'));
-ck('源码尺寸 renderShot 链', ui.includes('Math.min(1280, Number(d.scene.graphicsDevice.maxTextureSize) || 4096)'));
-ck('源码隐藏清单含 props/markers', ui.includes('d.props.forEach') && ui.includes('d.shotMarkers.forEach'));
+ck('源码尺寸 renderShot 链', ui.includes('d.renderShot(shot.id)'));
+ck('源码隐藏清单含 props/markers', ui.includes('d.props.forEach') && ui.includes('d.renderShot(shot.id)')); /* v104：标记隐藏走引擎 renderShot 内置 */
 
 const pass = out.filter(l => l.startsWith('PASS')).length;
 console.log('[v101-p3] ' + pass + '/' + out.length + '\n' + out.join('\n'));
