@@ -251,7 +251,9 @@ waitUI(function () {
     }
 
     // 选全局卡组（TC-601）：列出 CCG.list，点选写 ref
-    function openGroupPickerDock() {
+    // v101b：顶栏「选择卡组」复用本选择器（cb 可选：传了则选定后走 cb 而非默认流程）
+    window.__openSceneGroupPicker = function (cb) { openGroupPickerDock(cb); };
+    function openGroupPickerDock(cb) {
       if (!window.CCG) { showMsg('卡组模块未加载'); return; }
       const sheet = makeSheet('选择角色卡组（3D 场景绑定）');
       const groups = window.CCG.list();
@@ -283,7 +285,7 @@ waitUI(function () {
           __sceneCards.setRef(g.id);
           refreshCgRow();
           sheet.closeMe();
-          showMsg('已选卡组「' + g.name + '」');
+          if (typeof cb === 'function') cb(g.id, g.name); else showMsg('已选卡组「' + g.name + '」');
         });
         sheet.body.appendChild(it);
       });
