@@ -153,7 +153,8 @@ waitUI(function () {
     '<div class="sd-dir-row"><select class="sd-dir-clips" title="动作"></select>' +
     '<button class="sd-dir-btn" data-act="playpause" title="播放/暂停">⏯</button></div>' +
     '<div class="sd-dir-row"><select class="sd-dir-tints" title="颜色"></select>' +
-    '<button class="sd-dir-btn sd-dir-tag" data-act="tagchar" title="角色打标：把选中人偶改绑到其他角色卡（遮罩导出用）">🎭 角色打标</button></div>' +
+    '<button class="sd-dir-btn sd-dir-tag" data-act="tagchar" title="角色打标：把选中人偶改绑到其他角色卡（遮罩导出用）">🎭 角色打标</button>' +
+    '<button class="sd-dir-btn sd-dir-desc" data-act="desc" title="描述：给选中人偶绑定的角色填全局描述 / 提示词扩写（随 Marks 导出）">📝</button></div>' +
     '<div class="sd-dir-row"><button class="sd-dir-btn" data-act="import" title="导入资产（泼溅 / 3D 模型，按后缀自动识别）">📥</button>' +
     '<button class="sd-dir-btn" data-act="delete" title="删除选中对象">🗑</button>' +
     '<button class="sd-dir-btn sd-dir-scene" data-act="scene" data-role="scene-toggle" title="资产列表（人偶/道具/泼溅）">🗂 资产列表</button></div>' +
@@ -288,6 +289,68 @@ waitUI(function () {
           if (typeof cb === 'function') cb(g.id, g.name); else showMsg('已选卡组「' + g.name + '」');
         });
         sheet.body.appendChild(it);
+      });
+    }
+
+    /* ===== v116 MYT-0007：描述面板（迁移视频打标 toggleDescPanel）=====
+     * 按「卡组:卡名」覆盖存 sessionStorage（快照不掺和，v108 队列教训）；
+     * 导出时 projects-ui 读 __sceneCardDesc 读卡组数据兜底合并（同 charImg 链路）。 */
+    const descKey = (card) => 'moyutai-scene-desc-' + (__sceneCards.ref() || 'none') + ':' + (card.name || '');
+    function readDesc(card) {
+      try { return JSON.parse(sessionStorage.getItem(descKey(card)) || '{}'); } catch (e) { return {}; }
+    }
+    function writeDesc(card, patchObj) {
+      const d2 = Object.assign(readDesc(card), patchObj);
+      const clean = {};
+      if (d2.global_desc) clean.global_desc = d2.global_desc;
+      if (d2.prompt_extend) clean.prompt_extend = d2.prompt_extend;
+      if (Object.keys(clean).length) sessionStorage.setItem(descKey(card), JSON.stringify(clean));
+      else sessionStorage.removeItem(descKey(card));
+    }
+    window.__sceneCardDesc = function (card) {
+      /* 导出取描述：dock 覆盖层 → 卡字段 → 旧字段名（与 av cGlobalDescOf 同口径） */
+      const ov = readDesc(card);
+      const gd = (typeof ov.global_desc === 'string' && ov.global_desc) || card.global_desc || card.orig_char_desc || '';
+      const pe = (typeof ov.prompt_extend === 'string' && ov.prompt_extend) || card.prompt_extend || card.dest_char_desc || '';
+      return { global_desc: gd, prompt_extend: pe };
+    };
+    function toggleDescDock(puppet, card) {
+      const old = document.getElementById('sdTagDescPanel');
+      if (old) { old.remove(); return; }
+      const panel = document.createElement('div');
+      panel.className = 'img-tag-desc-panel';
+      panel.style.cssText = 'position:fixed;z-index:80;width:min(78vw,300px);background:rgba(24,26,32,0.97);border:1px solid #3a3a3d;border-radius:12px;padding:10px 12px;color:#e6eef9;display:flex;flex-direction:column;gap:6px';
+      panel.id = 'sdTagDescPanel';
+      const mk = (label, group, field) => {
+        var ttl = document.createElement('div'); ttl.textContent = label + '（' + card.name + '）'; ttl.style.cssText = 'font-size:11px;color:#8fa3bd'; panel.appendChild(ttl);
+        const sel = document.createElement('select');
+        sel.className = 'img-tagbar-select'; sel.style.cssText = 'background:rgba(255,255,255,0.07);border:1px solid #3a3a3d;border-radius:8px;color:#e6eef9;font-size:12px;padding:4px 6px;max-width:100%;box-sizing:border-box';
+        const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '（不填）';
+        sel.appendChild(o0);
+        let words = [];
+        try { var __f = (window.CCG && window.CCG.get(__sceneCards.ref())) || null; words = (window.CC && __f) ? (window.CC.wordsOf(__f, group) || []) : []; } catch (eW) { }
+        words.forEach(function (w2) { const o = document.createElement('option'); o.value = w2; o.textContent = w2; sel.appendChild(o); });
+        const cur = readDesc(card);
+        sel.value = cur[field] || '';
+        panel.appendChild(sel);
+        const inp = document.createElement('input');
+        inp.className = 'img-tag-in'; inp.style.cssText = 'background:rgba(255,255,255,0.07);border:1px solid #3a3a3d;border-radius:8px;color:#e6eef9;font-size:12px;padding:6px 8px;width:100%;box-sizing:border-box';
+        inp.placeholder = '或自由输入';
+        inp.value = cur[field] || '';
+        panel.appendChild(inp);
+        sel.addEventListener('change', function () { inp.value = sel.value; writeDesc(card, (function (o2) { o2[field] = sel.value; return o2; })({})); });
+        inp.addEventListener('input', function () { writeDesc(card, (function (o2) { o2[field] = inp.value; return o2; })({})); });
+      };
+      mk('全局描述', (window.CC && window.CC.GROUP_GLOBAL) || '全局描述', 'global_desc');
+      mk('提示词扩写', (window.CC && window.CC.GROUP_PROMPT) || '提示词扩写', 'prompt_extend');
+      document.body.appendChild(panel);
+      const r = puppet.entity && puppet.entity._el ? null : null; /* 位置锚定用按钮矩形 */
+      const btn = document.querySelector('.sd-dir-desc');
+      const rect = btn ? btn.getBoundingClientRect() : { left: window.innerWidth / 2, width: 0, top: window.innerHeight / 2 };
+      requestAnimationFrame(function () {
+        const w = panel.offsetWidth || 280;
+        panel.style.left = Math.max(8, Math.min(rect.left + rect.width / 2 - w / 2, window.innerWidth - w - 8)) + 'px';
+        panel.style.top = Math.max(8, rect.top - panel.offsetHeight - 10) + 'px';
       });
     }
 
@@ -431,6 +494,20 @@ waitUI(function () {
             }
             showMsg('摆放中…（将绑定「' + card.name + '」）');
           });
+        }
+      } else if (act === 'desc') {
+        /* v116 MYT-0007：描述按钮 —— 迁移视频打标描述面板（img-ui toggleDescPanel）。
+         * 选中人偶 → 绑定卡 → 词库下拉 + 自由输入，按卡覆盖存 sessionStorage（导出时合并进 chars）。 */
+        if (!window.__sceneCards || !window.__sceneCards.hasGroup()) {
+          showMsg('先选择角色卡组，再填描述');
+          openGroupPickerDock();
+        } else {
+          const selMeta = (d.listPuppets ? d.listPuppets() : []).filter(function (p) { return p.selected; })[0];
+          const sel = selMeta ? (d.puppets || []).filter(function (p) { return p.id === selMeta.id; })[0] : null;
+          if (!sel || !sel.cardId) { showMsg('先点选一只已打标的人偶'); return; }
+          const card = __sceneCards.cardById(sel.cardId);
+          if (!card) { showMsg('人偶绑定的卡不在当前卡组'); return; }
+          toggleDescDock(sel, card);
         }
       } else if (act === 'tagchar') {
         // v101b 老板裁定 2：已有人偶改绑（角色打标）。未选人偶先提示

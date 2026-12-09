@@ -148,14 +148,15 @@
         cgBtn = el('button', 'pj-bar-btn', '🎭 选择卡组');
         cgBtn.addEventListener('click', function () { openGroupPickerBar(); });
         /* v101 MYT-0007：3D 场景 marks 导出（卡组绑定后一键出遮罩包） */
-        marksBtn = el('button', 'pj-bar-btn', '⬇ 导出 Marks');
+        marksBtn = el('button', 'pj-bar-btn', '⬇ 导出标记成果');
         marksBtn.addEventListener('click', function () { onExportMarksClick(); });
         var backBtn = el('button', 'pj-bar-btn', '← 返回');
         backBtn.addEventListener('click', function () { backToProjects(); });
+        /* v116 老板裁定：保存、返回放第一、第二位；选择角色卡、导出标记成果靠后 */
         barEl.appendChild(saveBtn);
+        barEl.appendChild(backBtn);
         barEl.appendChild(cgBtn);
         barEl.appendChild(marksBtn);
-        barEl.appendChild(backBtn);
         document.body.appendChild(barEl);
         // 条子建好后补两帧再量一次：字体/安全区会改变它的高度
         requestAnimationFrame(function () { requestAnimationFrame(syncEditorBar); });
@@ -1390,8 +1391,14 @@
                                 if (uFull) { charFiles[cEntry.charImgFull] = uFull; ciLog.push('full=' + uFull.length + 'B'); } else ciLog.push('full=DECODE_FAIL');
                             } else ciLog.push('full=NONE');
                             SLOG('[charimg] ' + ciLog.join(' '));
-                            if (card.global_desc) cEntry.global_desc = card.global_desc;
-                            if (card.prompt_extend) cEntry.prompt_extend = card.prompt_extend;
+                            /* v116：描述 = dock 描述面板覆盖层 __sceneCardDesc 合并（卡字段 + 旧名兜底同口径） */
+                            try {
+                                var dd2 = (window.__sceneCardDesc && window.__sceneCardDesc(card)) || {};
+                                if (dd2.global_desc) cEntry.global_desc = dd2.global_desc;
+                                if (dd2.prompt_extend) cEntry.prompt_extend = dd2.prompt_extend;
+                            } catch (eD) { }
+                            if (!cEntry.global_desc && card.global_desc) cEntry.global_desc = card.global_desc;
+                            if (!cEntry.prompt_extend && card.prompt_extend) cEntry.prompt_extend = card.prompt_extend;
                             if (!cEntry.global_desc && !cEntry.prompt_extend && card.orig_char_desc) cEntry.global_desc = card.orig_char_desc;
                             chars.push(cEntry);
                             if (marksArr.filter(function (m) { return m.seg === shot.id; }).length === 0) {
