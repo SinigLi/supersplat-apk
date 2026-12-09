@@ -1407,10 +1407,9 @@
         if (hasMask) {
             if (!window.fflate) { toast('fflate 未加载，无法打包遮罩', true); return { ok: false }; }
             var entries = { 'marks.json': window.fflate.strToU8(text) };
-            /* v112：角色图 bytes 由 cEntry 段填入 charFiles（单一数据源），这里只合并 */
+            /* v114：角色图 + 遮罩合并（原 v112 在此合并 charFiles 后又被第二个 var entries 覆盖清空——20:43 包实锤） */
             Object.keys(charFiles).forEach(function (p) { entries[p] = charFiles[p]; });
             SLOG('角色图打包 ' + Object.keys(charFiles).length + ' 个文件');
-            var entries = { 'marks.json': window.fflate.strToU8(text) };
             Object.keys(pngByPath).forEach(function (p) { entries[p] = pngByPath[p]; });
             bytes = window.fflate.zipSync(entries, { level: 6 });
         } else {
