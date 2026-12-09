@@ -1313,6 +1313,7 @@
         var marks = { version: 1, mode: 'scene', project: currentProject, exportedAt: new Date().toISOString() };
         var marksArr = [], chars = [];
         var pngByPath = {};
+        var charFiles = {}; /* v112：角色图 bytes，cEntry 段直接填充 */
 
         /* 逐 shot 渲染：每个 shot 一组遮罩（老板裁定 1） */
         for (var si = 0; si < exportShots.length; si++) {
@@ -1363,9 +1364,17 @@
                             pngByPath[path] = png;
                             var card = cardById[target.cardId] || {};
                             var cEntry = { name: targetName, mask: path, cardId: target.cardId };
-                            /* v110：角色图（与视频打标同结构：chars/ 头像 + chars_full/ 原图） */
-                            if (card.img) { cEntry.charImg = 'chars/' + sceneSafeName(targetName) + '.jpg'; }
-                            if (card.imgFull) { cEntry.charImgFull = 'chars_full/' + sceneSafeName(targetName) + '.' + dataUrlExt2(card.imgFull); }
+                            /* v112：角色图直接在 card 变量在手处解码入包（zip 段二次取数链路不可靠，老板 19:27 包实锤） */
+                            if (card.img) {
+                                cEntry.charImg = 'chars/' + sceneSafeName(targetName) + '.jpg';
+                                var uImg = dataUrlToU8(card.img);
+                                if (uImg) charFiles[cEntry.charImg] = uImg;
+                            }
+                            if (card.imgFull) {
+                                cEntry.charImgFull = 'chars_full/' + sceneSafeName(targetName) + '.' + dataUrlExt2(card.imgFull);
+                                var uFull = dataUrlToU8(card.imgFull);
+                                if (uFull) charFiles[cEntry.charImgFull] = uFull;
+                            }
                             if (card.global_desc) cEntry.global_desc = card.global_desc;
                             if (card.prompt_extend) cEntry.prompt_extend = card.prompt_extend;
                             if (!cEntry.global_desc && !cEntry.prompt_extend && card.orig_char_desc) cEntry.global_desc = card.orig_char_desc;
@@ -1396,19 +1405,9 @@
         if (hasMask) {
             if (!window.fflate) { toast('fflate 未加载，无法打包遮罩', true); return { ok: false }; }
             var entries = { 'marks.json': window.fflate.strToU8(text) };
-            /* v110：角色图入包（card.img 头像 / card.imgFull 原图，来自卡组数据） */
-            var cardMap = (window.__sceneCards && window.__sceneCards.cards) ? (function () { var m2 = {}; window.__sceneCards.cards().forEach(function (c) { m2[c.id] = c; }); return m2; })() : {};
-            if (Object.keys(cardMap).length) {
-                chars.forEach(function (c) {
-                    var cd2 = cardMap[c.cardId];
-                    if (!cd2) return;
-                    if (c.charImg && cd2.img) { var u1 = dataUrlToU8(cd2.img); if (u1) entries[c.charImg] = u1; }
-                    if (c.charImgFull && cd2.imgFull) { var u2 = dataUrlToU8(cd2.imgFull); if (u2) entries[c.charImgFull] = u2; }
-                });
-                SLOG('角色图打包 ' + chars.filter(function (c) { return c.charImg; }).length + ' 套');
-            } else {
-                console.error('[scene-export] 卡组数据不可得，角色图未入包');
-            }
+            /* v112：角色图 bytes 由 cEntry 段填入 charFiles（单一数据源），这里只合并 */
+            Object.keys(charFiles).forEach(function (p) { entries[p] = charFiles[p]; });
+            SLOG('角色图打包 ' + Object.keys(charFiles).length + ' 个文件');
             var entries = { 'marks.json': window.fflate.strToU8(text) };
             Object.keys(pngByPath).forEach(function (p) { entries[p] = pngByPath[p]; });
             bytes = window.fflate.zipSync(entries, { level: 6 });
