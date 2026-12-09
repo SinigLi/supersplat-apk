@@ -184,7 +184,7 @@
                 global_desc: card.global_desc != null ? card.global_desc : '',
                 prompt_extend: card.prompt_extend != null ? card.prompt_extend : ''
             };
-            ['text_new', 'text_src_edited', 'target_lang'].forEach(function (k) {
+            ['text_new', 'text_src_edited', 'target_lang', 'text_src_lang', 'text_zh_edited'].forEach(function (k) {
                 if (prev && prev[k] != null) entry[k] = prev[k];
                 if (card[k] !== undefined) {
                     if (card[k] == null || card[k] === '') delete entry[k];
@@ -269,7 +269,7 @@
                 .forEach(function (r) {
                     if (!r) return;
                     /* v97：没角色但有文本/语言的区间也要出条目（只改台词/设语言的情况） */
-                    var hasText = !!(r.text_new || r.text_src_edited || r.target_lang);
+                    var hasText = !!(r.text_new || r.text_src_edited || r.target_lang || r.text_src_lang || r.text_zh_edited);
                     if (!r.name && !hasText) return;
                     var e = {
                         name: r.name || '',
@@ -286,6 +286,9 @@
                     if (r.text_new) e.text_new = r.text_new;
                     if (r.text_src_edited) e.text_src = r.text_src_edited;
                     if (r.target_lang) e.target_lang = r.target_lang;
+                    /* v117：原语言 + 中文台词修改稿透传（导出名按 audio_marks 口径：src 前缀=编辑态） */
+                    if (r.text_src_lang) e.text_src_lang = r.text_src_lang;
+                    if (r.text_zh_edited) e.text_zh = r.text_zh_edited;
                     buf.push(e);
                 });
         });
@@ -302,7 +305,7 @@
             /* v97：文本字段已下沉到区间（chars 条目级），段级只在老数据
              * （无 ranges 文本、段级字段还在）时兜底输出，避免双写。 */
             var rangeHasText = !!(ref.ranges && ref.ranges.some(function (r) {
-                return r && (r.text_new || r.text_src_edited || r.target_lang);
+                return r && (r.text_new || r.text_src_edited || r.target_lang || r.text_src_lang || r.text_zh_edited);
             }));
             if (!rangeHasText) {
                 if (ref.text_new != null && ref.text_new !== '') node.text_new = ref.text_new;
@@ -531,7 +534,9 @@
             iVocal = col('人声片段', 'vocals'), iSpk = col('说话人', 'speaker'),
             iText = col('台词', 'text', 'line'),
             /* v96：中文台词列（老板 2026-12-04：后续 CSV 会加这个字段，检测到就用） */
-            iTextZh = col('中文台词', '中文翻译', '中文');
+            iTextZh = col('中文台词', '中文翻译', '中文'),
+            /* v117：原语言列（老板 2026-12-10：CSV 新增字段，打标页显示+可编辑） */
+            iTextLang = col('原语言', '源语言', '语言');
         if (iStart < 0) return { ok: false, reason: 'CSV 缺「起点秒」列', anchors: {} };
 
         /* 修复（2026-12-03 老板真机）：一个文件都没有时，报「清单不属于本工程」是误导。
@@ -592,7 +597,9 @@
                 duration: dur == null ? null : secOf3(dur),
                 speaker: iSpk >= 0 ? String(row[iSpk] || '').trim() : '',
                 text: iText >= 0 ? String(row[iText] || '') : '',
-                text_zh: iTextZh >= 0 ? String(row[iTextZh] || '').trim() : ''
+                text_zh: iTextZh >= 0 ? String(row[iTextZh] || '').trim() : '',
+                /* v117：原语言（列缺失/空 = 不设，UI 回落空态） */
+                text_lang: iTextLang >= 0 ? String(row[iTextLang] || '').trim() : ''
             };
         }
         /* QA 2026-12-02 P1：有数据行却一条都没匹配上，不能算成功。
@@ -683,6 +690,25 @@
      *
      * @returns {changed, created, replaced, skipped}
      */
+    /* v117：批量目标语言 —— 全部 char_ref 区间（含无角色但带文本的）设同一值。
+     * 返回 {segments, ranges} 供 UI 报数；val 空串 = 清除（回工程默认）。 */
+    function applyTargetLangAll(marks, val) {
+        var segs = {}, ranges = 0;
+        (marks.marks || []).forEach(function (m) {
+            if (m.type !== 'char_ref') return;
+            var list = (m.ranges && m.ranges.length) ? m.ranges : null;
+            if (!list) return;
+            var touched = false;
+            list.forEach(function (r) {
+                if (!r) return;
+                if (val) r.target_lang = val; else delete r.target_lang;
+                ranges++; touched = true;
+            });
+            if (touched) segs[m.seg] = true;
+        });
+        return { segments: Object.keys(segs).length, ranges: ranges };
+    }
+
     function applySpeaker(marks, anchors, segs, card) {
         if (!card || !card.cardId) return { changed: 0, created: 0, replaced: 0, skipped: 0 };
         var changed = 0, created = 0, replaced = 0, skipped = 0;
@@ -797,6 +823,7 @@
         speakersIndex: speakersIndex,
         unlabeledSpeakerCount: unlabeledSpeakerCount,
         applySpeaker: applySpeaker,
+    applyTargetLangAll: applyTargetLangAll,
         restoreSpeaker: restoreSpeaker,
         segsBoundTo: segsBoundTo,
         loadSpeakerMap: loadSpeakerMap,

@@ -95,8 +95,9 @@ try {
         var cb = body.querySelector('input.avs-src-cb');
         var tas = [].slice.call(body.querySelectorAll('textarea'));
         var taSrc = tas[0], taNew = tas[1];
-        var zhDiv = [].slice.call(body.querySelectorAll('div')).filter(function(d){
-            return d.className && String(d.className).indexOf('avs-src') >= 0 && /你好世界/.test(d.textContent);
+        var zhDiv = [].slice.call(body.querySelectorAll('textarea')).filter(function(d){
+            /* v117：中文台词 div 升级为可编辑 textarea（老板 2026-12-10 0:40），断言同步 */
+            return d.className && String(d.className).indexOf('avs-src') >= 0 && /你好世界/.test(d.value);
         })[0];
         return JSON.stringify({
             hasCb: !!cb,

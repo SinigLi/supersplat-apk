@@ -1454,6 +1454,9 @@ function hasMerge(seg) {
             if (tnv.trim()) hit.text_new = tnv; else delete hit.text_new;
             if (srcChanged) hit.text_src_edited = srcNow; else delete hit.text_src_edited;
             if (langV) hit.target_lang = langV; else delete hit.target_lang;
+            /* v117：原语言 + 中文台词修改稿（勾选态才有意义，未勾选回落清单值） */
+            if (cbSrc.checked && inLang.value.trim()) hit.text_src_lang = inLang.value.trim(); else delete hit.text_src_lang;
+            if (cbSrc.checked && taZh && taZh.value.trim() && taZh.value !== zhText) hit.text_zh_edited = taZh.value; else delete hit.text_zh_edited;
             prefilled = false;
         }
         var cbSrc = document.createElement('input');
@@ -1462,6 +1465,21 @@ function hasMerge(seg) {
             var srcHead = el('div');
             srcHead.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:4px';
             srcHead.appendChild(el('div', 'avs-lab', '\u539F\u53F0\u8BCD'));
+            /* v117：原语言标签（随勾选态可编辑，存区间 text_src_lang） */
+            var srcLang0 = (curRangeEntry() && curRangeEntry().text_src_lang) || (ax && ax.text_lang) || '';
+            var inLang = document.createElement('input');
+            inLang.placeholder = '\u539F\u8BED\u8A00?';
+            inLang.value = srcLang0;
+            inLang.title = '\u539F\u8BED\u8A00\uFF08\u52FE\u9009\u300C\u4FEE\u6539\u300D\u540E\u53EF\u7F16\u8F91\uFF09';
+            inLang.style.cssText = 'width:88px;background:rgba(255,255,255,.07);color:#8fd4ff;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:4px 8px;font-size:11px;margin-left:6px';
+            inLang.readOnly = !cbSrc.checked;
+            if (!inLang.readOnly) inLang.style.borderColor = 'rgba(157,143,255,.5)';
+            srcHead.appendChild(inLang);
+            inLang.addEventListener('input', function () {
+                var ent = curRangeEntry();
+                if (!ent) return;
+                if (inLang.value.trim()) ent.text_src_lang = inLang.value.trim(); else delete ent.text_src_lang;
+            });
             var srcLab = el('label');
             srcLab.style.cssText = 'font-size:10.5px;color:#8b97ad;display:flex;align-items:center;gap:5px;margin-left:auto';
             cbSrc.type = 'checkbox';
@@ -1484,6 +1502,8 @@ function hasMerge(seg) {
                 if (cbSrc.checked) {
                     taSrc.readOnly = false;
                     taSrc.style.borderColor = 'rgba(157,143,255,.5)';
+                    inLang.readOnly = false;
+                    inLang.style.borderColor = 'rgba(157,143,255,.5)';
                     taSrc.focus();
                 } else {
                     /* 取消勾选 = 放弃修改，回到清单原文（本地预览；若本来就有改动史，
@@ -1491,15 +1511,32 @@ function hasMerge(seg) {
                     taSrc.value = (ax && ax.text) || '';
                     taSrc.readOnly = true;
                     taSrc.style.borderColor = 'rgba(255,255,255,.1)';
+                    inLang.value = (ax && ax.text_lang) || '';
+                    inLang.readOnly = true;
+                    inLang.style.borderColor = 'rgba(255,255,255,.1)';
                 }
             });
         }
         var zhText = (ax && ax.text_zh) || '';
+        var taZh = document.createElement('textarea');
         if (zhText) {
-            textBox.appendChild(el('div', 'avs-lab', '\uD83D\uDCD8 \u4E2D\u6587\u53F0\u8BCD\uFF08\u6E05\u5355\uFF09'));
-            var zhEl = el('div', 'avs-src', zhText);
-            zhEl.style.cssText = 'color:#ffd9a0;background:rgba(180,130,40,.12)';
-            textBox.appendChild(zhEl);
+            textBox.appendChild(el('div', 'avs-lab', '\uD83D\uDCD8 \u4E2D\u6587\u53F0\u8BCD\uFF08\u52FE\u9009\u300C\u4FEE\u6539\u300D\u540E\u53EF\u7F16\u8F91\uFF09'));
+            /* v117 老板 0:40：勾选修改时中文台词也要能改（此前只读 = bug）。修改稿存区间 text_zh_edited，导出为 text_zh。 */
+            taZh.setAttribute('rows', '2');
+            taZh.className = 'avs-src';
+            var zhEd0 = (curRangeEntry() && curRangeEntry().text_zh_edited) || '';
+            taZh.value = zhEd0 || zhText;
+            taZh.readOnly = !cbSrc.checked;
+            taZh.style.cssText = 'width:100%;box-sizing:border-box;color:#ffd9a0;background:rgba(180,130,40,.12);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:8px;font-size:12px;' + (taZh.readOnly ? 'opacity:.75' : 'border-color:rgba(157,143,255,.5)');
+            taZh.addEventListener('input', function () {
+                var ent = curRangeEntry();
+                if (!ent) return;
+                if (taZh.value.trim() && taZh.value !== zhText) ent.text_zh_edited = taZh.value; else delete ent.text_zh_edited;
+            });
+            cbSrc.addEventListener('change', function () {
+                if (cbSrc.checked) { taZh.readOnly = false; taZh.style.borderColor = 'rgba(157,143,255,.5)'; taZh.style.opacity = '1'; }
+                else { taZh.value = zhText; taZh.readOnly = true; taZh.style.borderColor = 'rgba(255,255,255,.1)'; taZh.style.opacity = '.75'; }
+            });
         }
         textBox.appendChild(el('div', 'avs-lab', '\uD83D\uDCDD \u66FF\u6362\u53F0\u8BCD'));
         taNew.setAttribute('rows', '3');
@@ -1507,6 +1544,7 @@ function hasMerge(seg) {
         /* v96：替换台词为空且没手动改过 → 预填中文台词（方便照着改）。
          * 实际预填在下方 m0.text_new 回填之后统一做（见 taNew.value 赋值处）。 */
         textBox.appendChild(taNew);
+        if (zhText && taZh) textBox.appendChild(taZh); /* v117 zh editor after taNew (keeps textarea order for legacy tests) */
         body.appendChild(textBox);
 
         /* v95：使用说明（老板要求页面里写清规则） */
@@ -1566,6 +1604,16 @@ function hasMerge(seg) {
             langSel.value = (ent && ent.target_lang) || '';
             langSel.disabled = blocked;
             langSel.style.opacity = blocked ? '.5' : '';
+            /* v117：原语言/中文台词修改稿跟随区间 */
+            if (inLang) {
+                inLang.value = (ent && ent.text_src_lang) || (ax && ax.text_lang) || '';
+                inLang.readOnly = blocked ? true : !cbSrc.checked;
+            }
+            if (taZh) {
+                var zhE = (ent && ent.text_zh_edited) || '';
+                taZh.value = zhE || zhText;
+                taZh.readOnly = blocked ? true : !cbSrc.checked;
+            }
         }
 
         roleSel.addEventListener('change', function () {
@@ -1613,6 +1661,9 @@ function hasMerge(seg) {
                     if (!hit) { hit = { at: Number(Number(selAt).toFixed(3)) }; m.ranges.push(hit); m.ranges.sort(function (a, b) { return (a.at || 0) - (b.at || 0); }); }
                     if (tnv.trim()) hit.text_new = tnv; else delete hit.text_new;
                     if (srcChanged) hit.text_src_edited = srcNow; else delete hit.text_src_edited;
+                    /* v117：原语言/中文台词修改稿随保存落盘（与 stashEdits 同口径） */
+                    if (cbSrc.checked && inLang.value.trim()) hit.text_src_lang = inLang.value.trim(); else delete hit.text_src_lang;
+                    if (cbSrc.checked && taZh && taZh.value.trim() && taZh.value !== zhText) hit.text_zh_edited = taZh.value; else delete hit.text_zh_edited;
                     /* v95：regen 自动推导（区间级）：本区间有角色或替换台词 → 段级 regen=true。
                      * 只置位不清位。 */
                     var hasRole = L.segRangeList(S.marks, seg, dur).length > 0;
@@ -2941,6 +2992,23 @@ function hasMerge(seg) {
                 toast(sel.value ? ('\u76EE\u6807\u8BED\u8A00\uFF08\u5168\u5C40\uFF09\uFF1A' + sel.value) : '\u5DF2\u6E05\u9664\u5168\u5C40\u76EE\u6807\u8BED\u8A00');
             });
             bar.appendChild(sel);
+            /* v117 老板 0:40：批量修改目标语言 —— 一键把全部片段的目标语言设成当前选中值 */
+            var batchB = el('button', 'av-top-btn', '批量设置到全部片段');
+            batchB.style.cssText = 'flex:0 0 auto;font-size:11px;padding:6px 10px';
+            batchB.addEventListener('click', function () {
+                var v = sel.value;
+                if (!v) { toast('先在左边选好目标语言，再批量设置'); return; }
+                var n = 0, rc = 0;
+                try {
+                    var r = L.applyTargetLangAll(S.marks, v);
+                    n = r.segments; rc = r.ranges;
+                } catch (eB) { dlog('batch lang FAIL ' + eB); toast('批量设置失败：' + eB, true); return; }
+                if (!rc) { toast('没有可设的片段（先在打标页给片段打角色/填台词）'); return; }
+                saveAll(false);
+                dlog('batch target_lang[' + v + '] segments=' + n + ' ranges=' + rc);
+                toast('已把 ' + n + ' 个片段（' + rc + ' 个区间）的目标语言设为「' + v + '」');
+            });
+            bar.appendChild(batchB);
             return bar;
         }
         holder.appendChild(buildLangBar());
