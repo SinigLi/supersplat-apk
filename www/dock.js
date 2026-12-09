@@ -147,7 +147,7 @@ waitUI(function () {
   // v12：角色下拉（人物库）+ 动作下拉 + 颜色下拉；删除/添加场景移入面板
   const DIR_PANEL_HTML =
     // v101 MYT-0007：卡组行（选择全局角色卡组，遮罩导出用）
-    '<div class="sd-dir-row"><button class="sd-dir-btn sd-dir-cg" data-act="cgroup" title="选择角色卡组（绑定角色卡，遮罩导出用）">🎭 <span class="sd-dir-cg-name">选择卡组</span></button></div>' +
+    /* v105：面板卡组按钮移除（入口在编辑页顶栏，老板 12-09 反馈） */
     '<div class="sd-dir-row"><select class="sd-dir-chars" title="角色库"></select>' +
     '<button class="sd-dir-btn" data-act="add" title="在 3D 游标处摆放人偶">🧍</button></div>' +
     '<div class="sd-dir-row"><select class="sd-dir-clips" title="动作"></select>' +
@@ -435,10 +435,25 @@ waitUI(function () {
           if (!sel) { showMsg('先点选一个人偶，再按「角色打标」'); return; }
           openCardPickDock(function (card) {
             const old = sel.name;
-            if (d.renamePuppetToCard) { d.renamePuppetToCard(sel.id, card.name); }
             sel.cardId = card.id;
+            /* v105：引擎无 renamePuppetToCard——这里直接改名（同新建路径的去重规则） */
+            const base = card.name || '角色';
+            const taken = {};
+            d.puppets.forEach(function (p) {
+              if (p === sel) return;
+              const n = p.name || '';
+              const m = n.match(/^(.*)_(\d+)$/);
+              if (m && m[1] === base) taken[+m[2]] = true;
+              else if (n === base) taken[0] = true;
+            });
+            let idx2 = 0;
+            while (taken[idx2]) idx2++;
+            const finalName = idx2 === 0 ? base : base + '_' + idx2;
+            sel.name = finalName;
+            sel.entity.name = finalName;
+            document.dispatchEvent(new CustomEvent('director-state', { detail: { what: 'puppet', info: d.info() } }));
             if (sel.name === old) showMsg('已打标「' + card.name + '」');
-            else showMsg('已打标「' + card.name + '」（人偶已改名）');
+            else showMsg('已打标「' + card.name + '」（人偶已改名：' + finalName + '）');
             renderPuppetList();
           });
         }
