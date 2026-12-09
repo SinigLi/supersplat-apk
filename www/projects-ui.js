@@ -1365,16 +1365,18 @@
                             var card = cardById[target.cardId] || {};
                             var cEntry = { name: targetName, mask: path, cardId: target.cardId };
                             /* v112：角色图直接在 card 变量在手处解码入包（zip 段二次取数链路不可靠，老板 19:27 包实锤） */
+                            var ciLog = [targetName];
                             if (card.img) {
                                 cEntry.charImg = 'chars/' + sceneSafeName(targetName) + '.jpg';
                                 var uImg = dataUrlToU8(card.img);
-                                if (uImg) charFiles[cEntry.charImg] = uImg;
-                            }
+                                if (uImg) { charFiles[cEntry.charImg] = uImg; ciLog.push('img=' + uImg.length + 'B'); } else ciLog.push('img=DECODE_FAIL');
+                            } else ciLog.push('img=NONE');
                             if (card.imgFull) {
                                 cEntry.charImgFull = 'chars_full/' + sceneSafeName(targetName) + '.' + dataUrlExt2(card.imgFull);
                                 var uFull = dataUrlToU8(card.imgFull);
-                                if (uFull) charFiles[cEntry.charImgFull] = uFull;
-                            }
+                                if (uFull) { charFiles[cEntry.charImgFull] = uFull; ciLog.push('full=' + uFull.length + 'B'); } else ciLog.push('full=DECODE_FAIL');
+                            } else ciLog.push('full=NONE');
+                            SLOG('[charimg] ' + ciLog.join(' '));
                             if (card.global_desc) cEntry.global_desc = card.global_desc;
                             if (card.prompt_extend) cEntry.prompt_extend = card.prompt_extend;
                             if (!cEntry.global_desc && !cEntry.prompt_extend && card.orig_char_desc) cEntry.global_desc = card.orig_char_desc;
