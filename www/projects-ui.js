@@ -1295,12 +1295,17 @@
         named.forEach(function (n) { byId[n.id] = n.name; });
 
         /* 卡组数据（global_desc / prompt_extend）——与音频链路同源（CCG 全局卡组库） */
+        /* v111：卡组 key 与 dock.js cgKey 对齐（window.__sceneProjectName || 'default'）——
+         * 旧代码用 currentProject，与 dock 不同步时 cardById 为空 → global_desc/角色图全丢（老板 18:31 包实锤） */
         var cgRef = null;
-        try { cgRef = localStorage.getItem('moyutai-scene-cg-' + currentProject); } catch (eCg) { }
+        try { cgRef = localStorage.getItem('moyutai-scene-cg-' + (window.__sceneProjectName || 'default')); } catch (eCg) { }
         var cards = [];
         if (cgRef && window.CCG) {
             var gd = window.CCG.get(cgRef);
             cards = (gd && gd.cards) || [];
+        }
+        if (!cards.length && window.__sceneCards && window.__sceneCards.cards) {
+            try { cards = window.__sceneCards.cards() || []; } catch (eC2) { }
         }
         var cardById = {};
         cards.forEach(function (c) { cardById[c.id] = c; });
