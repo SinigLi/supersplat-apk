@@ -1309,6 +1309,19 @@
         }
         var cardById = {};
         cards.forEach(function (c) { cardById[c.id] = c; });
+        /* v115：imgFull 回填 —— 卡组库保存时把原图剥进了 IndexedDB（CGFull），slim 里只有头像，
+         * 不回填的话场景导出永远 full=NONE（老板 21:24 卡组包实锤：卡组里原图都在）。 */
+        if (cgRef && window.CGFull && window.CGFull.all) {
+            try {
+                var fulls = await window.CGFull.all(cgRef);
+                var filled = 0;
+                Object.keys(fulls).forEach(function (cid) {
+                    var cd = cardById[cid];
+                    if (cd && fulls[cid]) { if (!cd.imgFull) cd.imgFull = fulls[cid]; filled++; }
+                });
+                SLOG('[charimg] imgFull 回填 ' + filled + ' 张（来自 IndexedDB 原图层）');
+            } catch (eFull) { SLOG('[charimg] imgFull 回填失败: ' + (eFull && eFull.message || eFull)); }
+        }
 
         var marks = { version: 1, mode: 'scene', project: currentProject, exportedAt: new Date().toISOString() };
         var marksArr = [], chars = [];
