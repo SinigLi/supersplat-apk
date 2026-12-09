@@ -420,7 +420,12 @@ waitUI(function () {
         } else {
           openCardPickDock(function (card) {
             const r = d.addPuppet();
-            if (r === 'loading') { showMsg('模型资源加载中…'); return; }
+            if (r === 'loading') {
+              /* v106：资源没就绪时引擎 pendingAdd 会在加载完自动补摆，但卡信息会丢——暂存，监听 director-state 补打标 */
+              panel.__sdPendingCard = card;
+              showMsg('模型资源加载中…（加载完自动摆放并绑定「' + card.name + '」）');
+              return;
+            }
             renamePuppetToCard(d, card);
           });
         }
@@ -502,6 +507,32 @@ waitUI(function () {
     document.addEventListener('director-state', (ev) => {
       const info = ev.detail && ev.detail.info;
       if (!info) return;
+      /* v106：pendingAdd 补摆完成后补打标（卡信息在 loading 时被暂存） */
+      if (ev.detail && ev.detail.what === 'puppet' && panel.__sdPendingCard && window.__director) {
+        const card = panel.__sdPendingCard;
+        panel.__sdPendingCard = null;
+        const dd = window.__director;
+        const pup = dd.puppets[dd.puppets.length - 1];
+        if (pup && !pup.cardId) {
+          pup.cardId = card.id;
+          const base = card.name || '角色';
+          const taken = {};
+          dd.puppets.forEach(function (p) {
+            if (p === pup) return;
+            const n2 = p.name || '';
+            const m2 = n2.match(/^(.*)_(\d+)$/);
+            if (m2 && m2[1] === base) taken[+m2[2]] = true;
+            else if (n2 === base) taken[0] = true;
+          });
+          let ix = 0;
+          while (taken[ix]) ix++;
+          const fname = ix === 0 ? base : base + '_' + ix;
+          pup.name = fname;
+          pup.entity.name = fname;
+          showMsg('已摆放并绑定「' + fname + '」');
+          if (window.__renderPuppetList) window.__renderPuppetList();
+        }
+      }
       fillChars();
       if (info.loaded) fillClips();
       if (typeof info.clip === 'number' && info.clip >= 0) sel.value = String(info.clip);
