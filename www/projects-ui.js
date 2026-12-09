@@ -1176,6 +1176,21 @@
      * 极性（TC-610）：黑底不透明 + 人偶形状 alpha=0（与视频 v56b、替换脚本 ImageOps.invert(alpha) 消费一致）。
      * chars 条目：name（人偶名，含 _N 去重后缀）/ mask（相对路径）/ cardId / global_desc / prompt_extend
      */
+    /* v110：dataURL → Uint8Array（角色图打包用） */
+    function dataUrlToU8(u) {
+        var m = /^data:image\/[a-z0-9+.-]+;base64,/i.exec(u || '');
+        if (!m) return null;
+        var b64 = u.slice(m[0].length), bin = atob(b64), arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return arr;
+    }
+    /* v110：dataURL → 扩展名 */
+    function dataUrlExt2(u) {
+        var m = /^data:image\/([a-z0-9+.-]+)[;,]/i.exec(u || '');
+        if (!m) return 'jpg';
+        return m[1] === 'jpeg' ? 'jpg' : m[1];
+    }
+
     function sceneExportName(hasMask) {
         var ts = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
         return 'marks-scene-' + String(currentProject).replace(/[\\/:*?"<>|]/g, '_') +
@@ -1297,6 +1312,21 @@
         /* 逐 shot 渲染：每个 shot 一组遮罩（老板裁定 1） */
         for (var si = 0; si < exportShots.length; si++) {
             var shot = exportShots[si];
+            /* v110：base 渲染图——该机位全景（不隐藏任何人偶/道具），给人物替换当底图 */
+            try {
+                SLOG('渲染 base shot=' + shot.id + '…');
+                var rb = await d.renderShot(shot.id);
+                if (rb && rb.ok && rb.dataUrl) {
+                    var bp = 'base/' + shot.id + '/0/base.png';
+                    var bRaw = dataUrlToU8(rb.dataUrl);
+                    if (bRaw) pngByPath[bp] = bRaw;
+                    SLOG('base 图完成 ' + bp + ' (' + rb.width + 'x' + rb.height + ')');
+                } else {
+                    console.error('[scene-export] base 渲染失败 shot=' + shot.id + ' reason=' + (rb && rb.reason));
+                    SLOG('base 渲染失败 shot=' + shot.id + '（继续导出遮罩）');
+                }
+            } catch (eBase) { console.error('[scene-export] base 渲染异常 ' + eBase); }
+            var shot = exportShots[si];
             var savedEnabled = d.puppets.map(function (p) { return p.entity.enabled; });
             try {
                 for (var pi = 0; pi < puppets.length; pi++) {
@@ -1328,6 +1358,9 @@
                             pngByPath[path] = png;
                             var card = cardById[target.cardId] || {};
                             var cEntry = { name: targetName, mask: path, cardId: target.cardId };
+                            /* v110：角色图（与视频打标同结构：chars/ 头像 + chars_full/ 原图） */
+                            if (card.img) { cEntry.charImg = 'chars/' + sceneSafeName(targetName) + '.jpg'; }
+                            if (card.imgFull) { cEntry.charImgFull = 'chars_full/' + sceneSafeName(targetName) + '.' + dataUrlExt2(card.imgFull); }
                             if (card.global_desc) cEntry.global_desc = card.global_desc;
                             if (card.prompt_extend) cEntry.prompt_extend = card.prompt_extend;
                             if (!cEntry.global_desc && !cEntry.prompt_extend && card.orig_char_desc) cEntry.global_desc = card.orig_char_desc;
@@ -1357,6 +1390,20 @@
         var bytes;
         if (hasMask) {
             if (!window.fflate) { toast('fflate 未加载，无法打包遮罩', true); return { ok: false }; }
+            var entries = { 'marks.json': window.fflate.strToU8(text) };
+            /* v110：角色图入包（card.img 头像 / card.imgFull 原图，来自卡组数据） */
+            var cardMap = (window.__sceneCards && window.__sceneCards.cards) ? (function () { var m2 = {}; window.__sceneCards.cards().forEach(function (c) { m2[c.id] = c; }); return m2; })() : {};
+            if (Object.keys(cardMap).length) {
+                chars.forEach(function (c) {
+                    var cd2 = cardMap[c.cardId];
+                    if (!cd2) return;
+                    if (c.charImg && cd2.img) { var u1 = dataUrlToU8(cd2.img); if (u1) entries[c.charImg] = u1; }
+                    if (c.charImgFull && cd2.imgFull) { var u2 = dataUrlToU8(cd2.imgFull); if (u2) entries[c.charImgFull] = u2; }
+                });
+                SLOG('角色图打包 ' + chars.filter(function (c) { return c.charImg; }).length + ' 套');
+            } else {
+                console.error('[scene-export] 卡组数据不可得，角色图未入包');
+            }
             var entries = { 'marks.json': window.fflate.strToU8(text) };
             Object.keys(pngByPath).forEach(function (p) { entries[p] = pngByPath[p]; });
             bytes = window.fflate.zipSync(entries, { level: 6 });
