@@ -535,7 +535,13 @@ waitUI(function () {
           pup.name = fname;
           pup.entity.name = fname;
           console.log('[tagbind] bound ' + fname + ' card=' + card.id);
-          showMsg('已摆放并绑定「' + fname + '」');
+          /* v109：循环染色（老板 14:49 裁定）——在场人偶下标对七色取余，NONE 不参与 */
+          const TINT_CYCLE = ['RED', 'ORANGE', 'YELLOW', 'GREEN', 'BLUE', 'GRAY', 'PURPLE'];
+          const tintIdx = dd.puppets.indexOf(pup) % TINT_CYCLE.length;
+          const autoTint = TINT_CYCLE[tintIdx];
+          try { if (dd.setTintById(pup.id, autoTint) === 'ok') pup.tint = autoTint; } catch (e2) { console.log('[tagbind] tint fail ' + e2); }
+          console.log('[tagbind] auto tint ' + autoTint + ' idx=' + tintIdx);
+          showMsg('已摆放并绑定「' + fname + '」（自动颜色：' + autoTint + '）');
           if (window.__renderPuppetList) window.__renderPuppetList();
         } else if (card) {
           /* 事件不是新增人偶（如删除/恢复触发），把卡塞回去等下一次 */
