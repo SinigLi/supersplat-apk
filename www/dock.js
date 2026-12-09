@@ -421,13 +421,15 @@ waitUI(function () {
           openCardPickDock(function (card) {
             const r = d.addPuppet();
             console.log('[tagbind] addPuppet r=' + r + ' card=' + card.id);
+            /* v108：引擎 edit.add 走命令队列（异步），addPuppet 返回时新人偶还没 spawn——
+             * 快路径同步改名绑到的是上一只（老板 13:38 日志实锤）。统一改为 pendingBinds 队列 + puppet 事件消费 */
+            (panel.__sdPendingBinds = panel.__sdPendingBinds || []).push({ id: card.id, name: card.name });
+            console.log('[tagbind] queued bind card=' + card.id + ' queue=' + panel.__sdPendingBinds.length);
             if (r === 'loading') {
-              /* v106：资源没就绪时引擎 pendingAdd 会在加载完自动补摆，但卡信息会丢——暂存，监听 director-state 补打标 */
-              panel.__sdPendingCard = card; console.log('[tagbind] pendingCard saved ' + card.id + ' baseCount=' + d.puppets.length);
               showMsg('模型资源加载中…（加载完自动摆放并绑定「' + card.name + '」）');
               return;
             }
-            renamePuppetToCard(d, card);
+            showMsg('摆放中…（将绑定「' + card.name + '」）');
           });
         }
       } else if (act === 'tagchar') {
@@ -508,14 +510,15 @@ waitUI(function () {
     document.addEventListener('director-state', (ev) => {
       const info = ev.detail && ev.detail.info;
       if (!info) return;
-      /* v106：pendingAdd 补摆完成后补打标（卡信息在 loading 时被暂存） */
-      if (ev.detail && ev.detail.what === 'puppet' && panel.__sdPendingCard && window.__director) {
-        const card = panel.__sdPendingCard;
-        panel.__sdPendingCard = null;
+      /* v108：新建人偶绑定队列消费（引擎 spawn 异步，puppet 事件时新人偶已入列）
+       * 规则：取 id 最大且无 cardId 的人偶（刚 spawn 的那只是 id 最大）；恢复工程的人偶自带 cardId 不会误绑 */
+      if (ev.detail && ev.detail.what === 'puppet' && panel.__sdPendingBinds && panel.__sdPendingBinds.length && window.__director) {
         const dd = window.__director;
-        const pup = dd.puppets.filter(function (p) { return !p.cardId; })[0] || dd.puppets[dd.puppets.length - 1];
-        console.log('[tagbind] consume pendingCard=' + card.id + ' pup=' + (pup && pup.name) + ' hadCardId=' + !!(pup && pup.cardId));
-        if (pup && !pup.cardId) {
+        const maxId = dd.puppets.reduce(function (m, p) { return Math.max(m, p.id); }, -1);
+        const pup = dd.puppets.filter(function (p) { return p.id === maxId && !p.cardId; })[0];
+        const card = pup && panel.__sdPendingBinds.shift();
+        console.log('[tagbind] consume queue card=' + (card && card.id) + ' pup=' + (pup && pup.name) + ' maxId=' + maxId);
+        if (pup && card && !pup.cardId) {
           pup.cardId = card.id;
           const base = card.name || '角色';
           const taken = {};
@@ -531,8 +534,12 @@ waitUI(function () {
           const fname = ix === 0 ? base : base + '_' + ix;
           pup.name = fname;
           pup.entity.name = fname;
+          console.log('[tagbind] bound ' + fname + ' card=' + card.id);
           showMsg('已摆放并绑定「' + fname + '」');
           if (window.__renderPuppetList) window.__renderPuppetList();
+        } else if (card) {
+          /* 事件不是新增人偶（如删除/恢复触发），把卡塞回去等下一次 */
+          panel.__sdPendingBinds.unshift(card);
         }
       }
       fillChars();
