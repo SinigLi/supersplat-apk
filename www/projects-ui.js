@@ -1260,20 +1260,16 @@
         if (!snap) { toast('场景状态未就绪'); return { ok: false }; }
         var puppets = (d.puppets || []).filter(function (p) { return p.cardId; });
         SLOG('绑定人偶 ' + puppets.length + ' 只，镜头 ' + ((d.shots || []).length) + ' 个');
-        /* v104：无机位 → 用当前相机视角做虚拟机位（老板裁定：机位号 = 已有数+1） */
+        /* v104：无机位 → 用当前相机视角做临时机位（老板裁定：机位号 = 已有数+1，导出后移除） */
+        var freeShotId = null;
         var exportShots = (d.shots || []).slice();
         if (!exportShots.length) {
-            if (d.capturePose) {
-                var pose = d.capturePose();
-                var freeId = (d.nextShotId || 1);
-                exportShots = [{
-                    id: freeId,
-                    name: '机位' + freeId + '（自由视角）',
-                    pos: pose.pos, target: pose.target, fov: pose.fov,
-                    roll: 0, aspect: '16:9', clip: pose.clip,
-                    base: { near: pose.clip ? pose.clip.near : null, far: pose.clip ? pose.clip.far : null, fov: pose.fov, roll: 0, aspect: '16:9' }
-                }];
-                SLOG('未建机位：用当前视角导出（虚拟' + exportShots[0].name + '，不入工程）');
+            if (d.capturePose && d.addShot && d.removeShot) {
+                var added = d.addShot('');   /* addShot 用 capturePose 建机位，名字默认 机位N */
+                if (added === 'in-view') { SLOG('引擎处于机位查看模式，无法取自由视角'); return { ok: false }; }
+                freeShotId = d.nextShotId - 1;
+                exportShots = [{ id: freeShotId, name: '机位' + freeShotId + '（自由视角）', aspect: '16:9' }];
+                SLOG('未建机位：临时机位' + freeShotId + ' = 当前视角（导出后移除）');
             } else {
                 SLOG('无机位且引擎不支持取视角，仅导出 JSON');
             }
