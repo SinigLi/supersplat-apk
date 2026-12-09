@@ -325,7 +325,7 @@ waitUI(function () {
       });
       let idx = 0;
       while (taken[idx]) idx++;
-      const finalName = idx === 0 ? base : base + '_' + idx;
+      const finalName = idx === 0 ? base : base + '_' + idx; console.log('[tagbind] quickpath rename ' + pup.name + ' -> ' + finalName + ' card=' + card.id);
       pup.name = finalName;
       pup.entity.name = finalName;
       document.dispatchEvent(new CustomEvent('director-state', { detail: { what: 'puppet', info: d.info() } }));
@@ -420,9 +420,10 @@ waitUI(function () {
         } else {
           openCardPickDock(function (card) {
             const r = d.addPuppet();
+            console.log('[tagbind] addPuppet r=' + r + ' card=' + card.id);
             if (r === 'loading') {
               /* v106：资源没就绪时引擎 pendingAdd 会在加载完自动补摆，但卡信息会丢——暂存，监听 director-state 补打标 */
-              panel.__sdPendingCard = card;
+              panel.__sdPendingCard = card; console.log('[tagbind] pendingCard saved ' + card.id + ' baseCount=' + d.puppets.length);
               showMsg('模型资源加载中…（加载完自动摆放并绑定「' + card.name + '」）');
               return;
             }
@@ -512,7 +513,8 @@ waitUI(function () {
         const card = panel.__sdPendingCard;
         panel.__sdPendingCard = null;
         const dd = window.__director;
-        const pup = dd.puppets[dd.puppets.length - 1];
+        const pup = dd.puppets.filter(function (p) { return !p.cardId; })[0] || dd.puppets[dd.puppets.length - 1];
+        console.log('[tagbind] consume pendingCard=' + card.id + ' pup=' + (pup && pup.name) + ' hadCardId=' + !!(pup && pup.cardId));
         if (pup && !pup.cardId) {
           pup.cardId = card.id;
           const base = card.name || '角色';
