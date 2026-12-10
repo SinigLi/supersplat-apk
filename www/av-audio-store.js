@@ -242,7 +242,7 @@
      * 区间起点写进 at_seconds，下游据此知道「这一段内从第几秒起是这个角色」。
      * 段首区间（at=0）保持旧形态不写 at_seconds —— 那是历史字段语义，
      * 下游 audio_marks_remap.py 认 at 缺省为段首，多写反而多一条判据。 */
-    function mountChars(node, refs) {
+    function mountChars(node, refs, origTexts) {
         if (!refs || !refs.length) return;
         /* v97：merge_prev 段不再整体跳过 —— 头部区间(at=0)归上一段不导出，
          * 其余区间（分割出来的）照常导出（老板 08:23 第二条）。 */
@@ -289,6 +289,11 @@
                     /* v117：原语言 + 中文台词修改稿透传（导出名按 audio_marks 口径：src 前缀=编辑态） */
                     if (r.text_src_lang) e.text_src_lang = r.text_src_lang;
                     if (r.text_zh_edited) e.text_zh = r.text_zh_edited;
+                    /* v121 老板 20:10 拍板（方案A）：CSV 清单原始台词随条目导出，
+                     * 修改稿覆盖语义不变，PC 端自行判断优先级；未修改的段也能拿到原文。 */
+                    var _orig = origTexts && origTexts[node.target];
+                    if (_orig && _orig.text) e.text_src_orig = _orig.text;
+                    if (_orig && _orig.text_zh) e.text_zh_orig = _orig.text_zh;
                     buf.push(e);
                 });
         });

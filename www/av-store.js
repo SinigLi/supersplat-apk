@@ -409,9 +409,12 @@
              * 退化成 auto-N（seg001_vocals.wav 末尾是 vocals，parseSeq 拿不到数字），
              * 所以必须先把 label 换算成 target，否则锚点一个都挂不上。 */
             var axByTarget = {};
+            var axOrigByTarget = {};   /* v121：CSV 清单原始台词（text/text_zh）随条目导出 */
             (files || []).forEach(function (f) {
                 var a = ax[f.label];
                 if (a) axByTarget[f.name.replace(/\.[^.]+$/, '')] = a;
+                var raw = ((meta && meta.segAnchors) || {})[f.label];
+                if (raw && (raw.text || raw.text_zh)) axOrigByTarget[f.name.replace(/\.[^.]+$/, '')] = { text: raw.text || '', text_zh: raw.text_zh || '' };
             });
             order.forEach(function (node) {
                 var a = axByTarget[node.target];
@@ -436,7 +439,7 @@
              * 旧实现让音频也走下面的帧逻辑，导出里会带 at_frame —— 音频工程里
              * 这个字段没有意义，还会让下游误判成视频产物。 */
             if (meta.mode === 'audio') {
-                AS.mountChars(node, refs);
+                AS.mountChars(node, refs, axOrigByTarget);   /* v121：第三参=原始台词映射 */
                 AS.mountText(node, refs);   /* v96：text_new/regen/text_src 透传，PC 才能读到 */
                 return;
             }
