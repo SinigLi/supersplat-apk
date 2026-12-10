@@ -1520,8 +1520,7 @@ function hasMerge(seg) {
         var zhText = (ax && ax.text_zh) || '';
         var taZh = document.createElement('textarea');
         if (zhText) {
-            textBox.appendChild(el('div', 'avs-lab', '\uD83D\uDCD8 \u4E2D\u6587\u53F0\u8BCD\uFF08\u52FE\u9009\u300C\u4FEE\u6539\u300D\u540E\u53EF\u7F16\u8F91\uFF09'));
-            /* v117 老板 0:40：勾选修改时中文台词也要能改（此前只读 = bug）。修改稿存区间 text_zh_edited，导出为 text_zh。 */
+            /* v118 老板 08:04：中文台词 label+框整体移到替换台词之后（原标签留在原台词区后造成分离）；中间加分隔。 */
             taZh.setAttribute('rows', '2');
             taZh.className = 'avs-src';
             var zhEd0 = (curRangeEntry() && curRangeEntry().text_zh_edited) || '';
@@ -1538,13 +1537,20 @@ function hasMerge(seg) {
                 else { taZh.value = zhText; taZh.readOnly = true; taZh.style.borderColor = 'rgba(255,255,255,.1)'; taZh.style.opacity = '.75'; }
             });
         }
-        textBox.appendChild(el('div', 'avs-lab', '\uD83D\uDCDD \u66FF\u6362\u53F0\u8BCD'));
+        textBox.appendChild(el('div', 'avs-lab', '\uD83D\uDCDD \u66FF\u6362\u53F0\u8BCD\uFF08\u914D\u97F3\u7528\uFF0C\u6539\u8FD9\u91CC\uFF09'));
         taNew.setAttribute('rows', '3');
         taNew.className = 'avs-ta';
         /* v96：替换台词为空且没手动改过 → 预填中文台词（方便照着改）。
          * 实际预填在下方 m0.text_new 回填之后统一做（见 taNew.value 赋值处）。 */
+        taNew.style.marginBottom = '2px';
         textBox.appendChild(taNew);
-        if (zhText && taZh) textBox.appendChild(taZh); /* v117 zh editor after taNew (keeps textarea order for legacy tests) */
+        if (zhText && taZh) {   /* v118：中文台词区整体在替换台词之后，加分隔与明确标签 */
+            var zhSep = el('div');
+            zhSep.style.cssText = 'height:1px;background:rgba(255,255,255,.12);margin:12px 0 8px';
+            textBox.appendChild(zhSep);
+            textBox.appendChild(el('div', 'avs-lab', '\uD83D\uDCCB \u4E2D\u6587\u53F0\u8BCD\uFF08\u5DE5\u7A0B\u6E05\u5355\uFF0C\u52FE\u9009\u300C\u4FEE\u6539\u300D\u540E\u53EF\u6539\uFF09'));
+            textBox.appendChild(taZh);
+        }
         body.appendChild(textBox);
 
         /* v95：使用说明（老板要求页面里写清规则） */

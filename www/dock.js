@@ -316,10 +316,10 @@ waitUI(function () {
     };
     function toggleDescDock(puppet, card) {
       const old = document.getElementById('sdTagDescPanel');
-      if (old) { old.remove(); return; }
+      if (old) { if (old.__sdOutside) document.removeEventListener('pointerdown', old.__sdOutside); old.remove(); return; }
       const panel = document.createElement('div');
       panel.className = 'img-tag-desc-panel';
-      panel.style.cssText = 'position:fixed;z-index:80;width:min(78vw,300px);background:rgba(24,26,32,0.97);border:1px solid #3a3a3d;border-radius:12px;padding:10px 12px;color:#e6eef9;display:flex;flex-direction:column;gap:6px';
+      panel.style.cssText = 'position:fixed;z-index:400;width:min(78vw,300px);max-height:70vh;overflow-y:auto;background:rgba(24,26,32,0.97);border:1px solid #3a3a3d;border-radius:12px;padding:10px 12px;color:#e6eef9;display:flex;flex-direction:column;gap:6px';
       panel.id = 'sdTagDescPanel';
       const mk = (label, group, field) => {
         var ttl = document.createElement('div'); ttl.textContent = label + '（' + card.name + '）'; ttl.style.cssText = 'font-size:11px;color:#8fa3bd'; panel.appendChild(ttl);
@@ -344,6 +344,14 @@ waitUI(function () {
       mk('全局描述', (window.CC && window.CC.GROUP_GLOBAL) || '全局描述', 'global_desc');
       mk('提示词扩写', (window.CC && window.CC.GROUP_PROMPT) || '提示词扩写', 'prompt_extend');
       document.body.appendChild(panel);
+      /* v118 老板 08:04：点面板外空旷区域自动关闭（面板内点击不关） */
+      setTimeout(function () {
+        document.addEventListener('pointerdown', panel.__sdOutside = function (ev) {
+          if (!panel.contains(ev.target) && !(ev.target.closest && ev.target.closest('#sdTagDescPanel'))) {
+            if (document.getElementById('sdTagDescPanel')) { document.removeEventListener('pointerdown', panel.__sdOutside); panel.remove(); }
+          }
+        });
+      }, 0);
       const r = puppet.entity && puppet.entity._el ? null : null; /* 位置锚定用按钮矩形 */
       const btn = document.querySelector('.sd-dir-desc');
       const rect = btn ? btn.getBoundingClientRect() : { left: window.innerWidth / 2, width: 0, top: window.innerHeight / 2 };
