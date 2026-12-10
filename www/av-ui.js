@@ -1537,7 +1537,6 @@ function hasMerge(seg) {
                 else { taZh.value = zhText; taZh.readOnly = true; taZh.style.borderColor = 'rgba(255,255,255,.1)'; taZh.style.opacity = '.75'; }
             });
         }
-        textBox.appendChild(el('div', 'avs-lab', '\u270F\uFE0F \u66FF\u6362\u53F0\u8BCD\uFF08\u914D\u97F3\u7528\uFF09'));
         taNew.setAttribute('rows', '3');
         taNew.className = 'avs-ta';
         /* v96：替换台词为空且没手动改过 → 预填中文台词（方便照着改）。
@@ -1549,6 +1548,7 @@ function hasMerge(seg) {
         var zhSep = el('div');   /* 替换台词与上方清单区隔开 */
         zhSep.style.cssText = 'height:1px;background:rgba(255,255,255,.12);margin:12px 0 8px';
         textBox.appendChild(zhSep);
+        textBox.appendChild(el('div', 'avs-lab', '\u270F\uFE0F \u66FF\u6362\u53F0\u8BCD\uFF08\u914D\u97F3\u7528\uFF09'));
         taNew.style.marginBottom = '2px';
         textBox.appendChild(taNew);
         body.appendChild(textBox);

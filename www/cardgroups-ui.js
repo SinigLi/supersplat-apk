@@ -113,7 +113,7 @@
         '.avs-addsel:focus{outline:none;border-color:#7c6cf0}',
         '.avs-addbtn{border:none;border-radius:10px;background:#7c6cf0;color:#fff;font-size:13px;font-weight:600;padding:11px 14px;flex-shrink:0}',
         '.avs-addbtn[disabled]{background:#2a3345;color:#7d8698}',
-        '.avs-lab{font-size:12px;color:#9aa4b6;margin:0 0 6px}',
+        '.avs-lab{font-size:13px;font-weight:700;color:#cfe0ff;margin:10px 0 6px;display:flex;align-items:center;gap:6px}','.avs-lab::before{content:\'\';width:3px;height:12px;background:#6f9dff;border-radius:2px;flex-shrink:0}',
         '.avs-src{background:#182031;border-radius:10px;padding:9px 11px;font-size:12px;color:#c3cbd8;margin-bottom:12px;line-height:1.5}',
         '.avs-ta{width:100%;box-sizing:border-box;background:#182031;color:#e6eef9;border:1px solid #2a3345;border-radius:10px;padding:10px 11px;font-size:13px;resize:vertical;min-height:74px;line-height:1.5}',
         '.avs-ta:focus{outline:none;border-color:#7c6cf0}',
