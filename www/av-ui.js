@@ -1537,20 +1537,20 @@ function hasMerge(seg) {
                 else { taZh.value = zhText; taZh.readOnly = true; taZh.style.borderColor = 'rgba(255,255,255,.1)'; taZh.style.opacity = '.75'; }
             });
         }
-        textBox.appendChild(el('div', 'avs-lab', '\uD83D\uDCDD \u66FF\u6362\u53F0\u8BCD\uFF08\u914D\u97F3\u7528\uFF0C\u6539\u8FD9\u91CC\uFF09'));
+        textBox.appendChild(el('div', 'avs-lab', '\u270F\uFE0F \u66FF\u6362\u53F0\u8BCD\uFF08\u914D\u97F3\u7528\uFF09'));
         taNew.setAttribute('rows', '3');
         taNew.className = 'avs-ta';
         /* v96：替换台词为空且没手动改过 → 预填中文台词（方便照着改）。
          * 实际预填在下方 m0.text_new 回填之后统一做（见 taNew.value 赋值处）。 */
-        taNew.style.marginBottom = '2px';
-        textBox.appendChild(taNew);
-        if (zhText && taZh) {   /* v118：中文台词区整体在替换台词之后，加分隔与明确标签 */
-            var zhSep = el('div');
-            zhSep.style.cssText = 'height:1px;background:rgba(255,255,255,.12);margin:12px 0 8px';
-            textBox.appendChild(zhSep);
-            textBox.appendChild(el('div', 'avs-lab', '\uD83D\uDCCB \u4E2D\u6587\u53F0\u8BCD\uFF08\u5DE5\u7A0B\u6E05\u5355\uFF0C\u52FE\u9009\u300C\u4FEE\u6539\u300D\u540E\u53EF\u6539\uFF09'));
+        if (zhText && taZh) {   /* v119 老板 08:19：中文翻译紧跟原台词下方（三层：原文→中文翻译→替换台词） */
+            textBox.appendChild(el('div', 'avs-lab', '\uD83C\uDF10 \u4E2D\u6587\u7FFB\u8BD1\uFF08\u6E05\u5355\uFF0C\u52FE\u9009\u300C\u4FEE\u6539\u300D\u540E\u53EF\u6539\uFF09'));
             textBox.appendChild(taZh);
         }
+        var zhSep = el('div');   /* 替换台词与上方清单区隔开 */
+        zhSep.style.cssText = 'height:1px;background:rgba(255,255,255,.12);margin:12px 0 8px';
+        textBox.appendChild(zhSep);
+        taNew.style.marginBottom = '2px';
+        textBox.appendChild(taNew);
         body.appendChild(textBox);
 
         /* v95：使用说明（老板要求页面里写清规则） */

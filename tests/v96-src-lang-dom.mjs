@@ -94,7 +94,7 @@ try {
         var body = sheet.querySelector('.cgm-body');
         var cb = body.querySelector('input.avs-src-cb');
         var tas = [].slice.call(body.querySelectorAll('textarea'));
-        var taSrc = tas[0], taNew = tas[1];
+        var taSrc = tas[0], taNew = tas.filter(function(t){ return String(t.className).indexOf('avs-ta') >= 0; })[0]; /* v119 */
         var zhDiv = [].slice.call(body.querySelectorAll('textarea')).filter(function(d){
             /* v117：中文台词 div 升级为可编辑 textarea（老板 2026-12-10 0:40），断言同步 */
             return d.className && String(d.className).indexOf('avs-src') >= 0 && /你好世界/.test(d.value);
@@ -148,7 +148,7 @@ try {
         var body = sheet.querySelector('.cgm-body');
         var cb = body.querySelector('input.avs-src-cb');
         var tas = [].slice.call(body.querySelectorAll('textarea'));
-        var taSrc = tas[0], taNew = tas[1];
+        var taSrc = tas[0], taNew = tas.filter(function(t){ return String(t.className).indexOf('avs-ta') >= 0; })[0]; /* v119 */
         /* 同时把预填的替换台词清空 —— 验证「清空不写 text_new」逻辑 */
         taNew.value = '';
         cb.checked = true;
