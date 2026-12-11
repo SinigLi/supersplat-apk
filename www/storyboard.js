@@ -81,10 +81,13 @@
         /* 表头：找「镜号」「多参考图」列（子串匹配，容忍全半角/空格差异） */
         var norm = function (s) { return String(s || '').replace(/\s+/g, ''); };
         var head = grid[0].map(norm);
-        var noCol = -1, refCol = -1;
+        var noCol = -1, refCol = -1, startCol = -1;
         for (var c = 0; c < head.length; c++) {
             if (noCol < 0 && head[c].indexOf('镜号') >= 0) noCol = c;
             if (refCol < 0 && head[c].indexOf('多参考图') >= 0) refCol = c;
+            /* v126：起点秒列（scene_check.py 表头固定第 4 列「起点秒」）。可选列——
+             * 旧清单没有也不报错，只是指纹检测拿不到数据。 */
+            if (startCol < 0 && head[c].indexOf('起点秒') >= 0) startCol = c;
         }
         if (noCol < 0) return { ok: false, error: '表头缺少「镜号」列' };
         if (refCol < 0) return { ok: false, error: '表头缺少「多参考图」列' };
@@ -93,7 +96,12 @@
             var line = grid[r];
             var no = Number(String(line[noCol] == null ? '' : line[noCol]).trim());
             if (!isFinite(no)) continue;   /* 镜号非数字的行忽略 */
-            rows.push({ no: Math.floor(no), refs: parseRefs(line[refCol]) });
+            var startV = null;
+            if (startCol >= 0) {
+                var sv = Number(String(line[startCol] == null ? '' : line[startCol]).trim());
+                if (isFinite(sv) && sv >= 0) startV = sv;
+            }
+            rows.push({ no: Math.floor(no), refs: parseRefs(line[refCol]), start: startV });
         }
         if (!rows.length) return { ok: false, error: '没有有效数据行（镜号列为空或非数字）' };
         return { ok: true, rows: rows };
@@ -126,7 +134,7 @@
         for (var k = 0; k < files.length; k++) {
             var row = null;
             for (var m = 0; m < rows.length; m++) { if (rows[m].no === files[k].seq) { row = rows[m]; break; } }
-            if (row && row.refs.length) marks.push({ seg: files[k].seq, frames: row.refs.slice() });
+            if (row && row.refs.length) marks.push({ seg: files[k].seq, frames: row.refs.slice(), start: row.start == null ? null : row.start });
         }
         return { ok: true, marks: marks };
     }
@@ -149,13 +157,20 @@
                 (hit.frames || []).forEach(function (fr) { set[fr] = true; });
                 marks[i].frames.forEach(function (fr) { set[fr] = true; });
                 var merged = Object.keys(set).map(Number).sort(function (a, b) { return a - b; });
+                /* v126：旧 start_seconds 先捕获（hit 马上要被重建覆盖）；先到先得，旧无新有才补 */
+                var oldStart = hit.start_seconds;
                 hit = { id: hit.id, type: 'multiframe_ref', seg: hit.seg, frames: merged, note: hit.note || '分镜清单' };
+                if (oldStart != null) hit.start_seconds = oldStart;
+                else if (marks[i].start != null) hit.start_seconds = marks[i].start;
                 out[out.indexOf(hit.srcRef || hit)] = hit;
                 for (var q = 0; q < out.length; q++) {
                     if (out[q] === hit || (out[q] && out[q].id === hit.id && out[q].type === 'multiframe_ref')) { out[q] = hit; break; }
                 }
             } else {
-                out.push({ id: 'sb' + Date.now() + '_' + i, type: 'multiframe_ref', seg: marks[i].seg, frames: marks[i].frames, note: '分镜清单' });
+                /* v126：start_seconds 入 mark（起点秒指纹 F-19 的原材料）。start 为 null 不写字段。 */
+                var nm = { id: 'sb' + Date.now() + '_' + i, type: 'multiframe_ref', seg: marks[i].seg, frames: marks[i].frames, note: '分镜清单' };
+                if (marks[i].start != null) nm.start_seconds = marks[i].start;
+                out.push(nm);
             }
         }
         return out;

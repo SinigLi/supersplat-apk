@@ -22,7 +22,7 @@ ck('refs 非法忽略', JSON.stringify(sb.parseRefs('10;abc;-3;2.9')) === '[2,10
 const csv1 = '\uFEFF镜号,镜头描述,多参考图\r\n1,开场,10;20\r\n2,变身,\r\n3,战斗,15\r\n';
 const p1 = sb.parseStoryboardCsv(csv1);
 ck('csv BOM+CRLF+描述列逗号安全', p1.ok && p1.rows.length === 3, p1);
-ck('csv 行1 refs', JSON.stringify(p1.rows[0]) === '{"no":1,"refs":[10,20]}', p1.rows[0]);
+ck('csv 行1 refs', p1.rows[0].no === 1 && JSON.stringify(p1.rows[0].refs) === '[10,20]' && p1.rows[0].start === null, p1.rows[0]);
 ck('csv 行2 空 refs', p1.rows[1].refs.length === 0);
 const p2 = sb.parseStoryboardCsv('编号,多参考图\n1,10');
 ck('csv 缺镜号列报错', !p2.ok && /镜号/.test(p2.error), p2.error);
@@ -39,8 +39,8 @@ const files5 = [
 ];
 const m1 = sb.matchStoryboard([1, 2, 3, 4, 5].map(mk), files5);
 ck('match 5对5 ok', m1.ok && m1.marks.length === 2, m1);
-ck('match seg1 frames', JSON.stringify(m1.marks[0]) === '{"seg":1,"frames":[10,20]}', m1.marks[0]);
-ck('match seg5 frames', JSON.stringify(m1.marks[1]) === '{"seg":5,"frames":[20]}', m1.marks[1]);
+ck('match seg1 frames', m1.marks[0].seg === 1 && JSON.stringify(m1.marks[0].frames) === '[10,20]' && m1.marks[0].start === null, m1.marks[0]);
+ck('match seg5 frames', m1.marks[1].seg === 5 && JSON.stringify(m1.marks[1].frames) === '[20]' && m1.marks[1].start === null, m1.marks[1]);
 const m2 = sb.matchStoryboard([1, 2, 3, 4].map(mk), files5);
 ck('match 数量不一致拒绝', !m2.ok && /不一致/.test(m2.reason), m2.reason);
 const m3 = sb.matchStoryboard([1, 2, 4, 5, 6].map(mk), files5);
@@ -67,3 +67,19 @@ ck('merge 新增 note', mNew.note === '分镜清单', mNew);
 
 console.log(bad === 0 ? '\n=== storyboard ALL PASS ===' : '\n=== storyboard FAIL(' + bad + ') ===');
 process.exit(bad === 0 ? 0 : 1);
+
+/* --- v126：起点秒列解析 → start_seconds 入 mark --- */
+const csvS = '\uFEFF镜号,起点时间码,终点时间码,起点秒,终点秒,时长秒,首帧图,多参考图\r\n1,00:00:00.000,00:00:01.375,0.000,1.375,1.375,k/1.jpg,10\r\n2,00:00:01.375,00:00:03.458,1.375,3.458,2.083,k/2.jpg,\r\n';
+const ps = sb.parseStoryboardCsv(csvS);
+ck('v126 起点秒列解析', ps.ok && ps.rows[0].start === 0 && ps.rows[1].start === 1.375, ps.rows);
+const files2 = [{ seq: 1, name: 'c1.mp4' }, { seq: 2, name: 'c2.mp4' }];
+const ms2 = sb.matchStoryboard(ps.rows, files2);
+ck('v126 match 带出 start', ms2.ok && ms2.marks[0].start === 0 && ms2.marks.length === 1, ms2.marks);
+const mr1 = sb.mergeIntoMarks([], ms2.marks);
+ck('v126 mark 写 start_seconds', mr1[0].start_seconds === 0, mr1[0]);
+const mr2 = sb.mergeIntoMarks([{ id: 'm9', type: 'multiframe_ref', seg: 1, frames: [30], note: '', start_seconds: 99 }], [{ seg: 1, frames: [10], start: 0 }]);
+ck('v126 合并保留旧 start_seconds', mr2[0].start_seconds === 99, mr2[0]);
+const mr3 = sb.mergeIntoMarks([{ id: 'm9', type: 'multiframe_ref', seg: 1, frames: [30], note: '' }], [{ seg: 1, frames: [10], start: 7.5 }]);
+ck('v126 旧无新有补 start_seconds', mr3[0].start_seconds === 7.5, mr3[0]);
+const psN = sb.parseStoryboardCsv('\uFEFF镜号,多参考图\n1,10');
+ck('v126 无起点秒列兼容（start=null）', psN.ok && psN.rows[0].start === null, psN.rows[0]);

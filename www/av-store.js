@@ -598,7 +598,7 @@
          * 也不能返回 first：first 会触发写指纹，把一堆 '?' 存进去，以后更难救。 */
         if (!sigUsable(cur)) {
             return { ok: false, kind: 'unknown', cur: cur,
-                     msg: '无法比对段起点（本工程缺少起点秒，需先跑 PC 侧重映射脚本或等待 F-18）',
+                     msg: '无法比对段起点：分镜清单里没有「起点秒」数据，外部重建检测暂不可用（不影响打标与导出）',
                      reason: 'current_unusable' };
         }
 
