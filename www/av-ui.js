@@ -2232,6 +2232,7 @@ function hasMerge(seg) {
             S.meta.exportSettings.aspect = selAsp.value;
             saveAll(false);
             renderSegMark();
+            renderTicks();   /* v125：分段帧数改了，进度条分段点同步重绘 */
             document.body.removeChild(mask);
             toast('\u5DF2\u4FDD\u5B58\uFF1A\u5206\u6BB5 ' + Math.round(v) + '\u5E27\uFF0C\u5BFC\u51FA\u65F6\u968F marks \u4E00\u8D77\u4EA4\u7ED9 PC');
         });
@@ -2771,21 +2772,6 @@ function hasMerge(seg) {
                 k.style.left = (m.at / d * 100) + '%';
                 ticksEl.appendChild(k);
             }
-            /* v124：分段点 = 每 seg_frames 帧一个分割位（纯页面显示，不写 marks/导出）。
-             * 视频总帧数超过分段帧数才画：位置 = n*seg_frames 帧换算秒。 */
-            if (S.meta && S.meta.mode === 'video') {
-                var per = (typeof exportCfg === 'function' && exportCfg().seg_frames) || 90;
-                var totalF = d * effFps();
-                if (totalF > per) {
-                    for (var fi = per; fi < totalF; fi += per) {
-                        var tS = fi / effFps();
-                        if (tS >= d) break;
-                        var ks = el('i', 'av-tick av-tick-seg');
-                        ks.style.left = (tS / d * 100) + '%';
-                        ticksEl.appendChild(ks);
-                    }
-                }
-            }
             if (m.type === 'multiframe_ref' && Array.isArray(m.frames)) {
                 m.frames.forEach(function (fr) {
                     var t = L.secAtFrame(fr, effFps());
@@ -2813,6 +2799,22 @@ function hasMerge(seg) {
                 });
             }
         });
+
+        /* v125：分段点移出 marks 循环（老板 16:29：没打标的视频也要显示）。
+         * 每 seg_frames 帧一个分割位，纯页面显示，不写 marks/导出。 */
+        if (S.meta && S.meta.mode === 'video') {
+            var per = (typeof exportCfg === 'function' && exportCfg().seg_frames) || 90;
+            var totalF = d * effFps();
+            if (totalF > per) {
+                for (var fi = per; fi < totalF; fi += per) {
+                    var tS = fi / effFps();
+                    if (tS >= d) break;
+                    var ks = el('i', 'av-tick av-tick-seg');
+                    ks.style.left = (tS / d * 100) + '%';
+                    ticksEl.appendChild(ks);
+                }
+            }
+        }
     }
 
     function curSeg() {
