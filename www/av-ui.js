@@ -237,6 +237,8 @@ var AV_CSS_V53 = [
 '  border-radius: 8px; padding: 7px 12px; font-size: 13px; }',
 '.av-chardlg-foot { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }',
 '.av-tick-char { background: #ff9ce0; width: 5px; }',
+        '/* v124：分段点（每 N 帧的分割位） */',
+        '.av-tick-seg { background: #ffb04d; width: 4px; height: 130%; top: -15%; border-radius: 2px; box-shadow: 0 0 4px rgba(255,176,77,0.8); }',
 '.av-char-chip { background: rgba(120, 80, 200, 0.5); border-color: rgba(160, 120, 230, 0.5); color: #e6dcff; cursor: pointer; }'
 ].join('\n');
 
@@ -2153,7 +2155,7 @@ function hasMerge(seg) {
     /* ==== v122 需求2：导出设置（分段帧数/分辨率/画面比例）+ 分段帧数标记条 ==== */
     /* 默认值：分段帧数 90（老板 12-11 定）；分辨率/比例默认跟随素材。存 meta.exportSettings。
      * PC 端 qwen2_replace_batch_frames 消费 --edit-megapixels/--edit-aspect，分段帧数决定自动分段粒度。 */
-    var EXPORT_CFG_DEFAULT = { seg_frames: 90, resolution: 'follow', aspect: 'follow' };
+    var EXPORT_CFG_DEFAULT = { seg_frames: 90, resolution: '480p', aspect: 'follow' };
 
     function exportCfg() {
         var es = (S.meta && S.meta.exportSettings) || {};
@@ -2194,7 +2196,7 @@ function hasMerge(seg) {
         /* \u76EE\u6807\u5206\u8FA8\u7387 */
         var r2 = row('\u76EE\u6807\u5206\u8FA8\u7387');
         var selRes = el('select', 'av-cfg-input');
-        [['follow', '\u8DDF\u968F\u7D20\u6750'], ['1920x1080', '1920\u00D71080'], ['1280x720', '1280\u00D7720'], ['3840x2160', '3840\u00D72160']].forEach(function (o) {
+        [['follow', '\u8DDF\u968F\u7D20\u6750'], ['360p', '360p'], ['480p', '480p'], ['720p', '720p'], ['1080p', '1080p']].forEach(function (o) {
             var op = el('option', '', o[1]); op.value = o[0]; if (o[0] === es.resolution) op.selected = true; selRes.appendChild(op);
         });
         r2.appendChild(selRes);
@@ -2768,6 +2770,21 @@ function hasMerge(seg) {
                 var k = el('i', 'av-tick av-tick-split');
                 k.style.left = (m.at / d * 100) + '%';
                 ticksEl.appendChild(k);
+            }
+            /* v124：分段点 = 每 seg_frames 帧一个分割位（纯页面显示，不写 marks/导出）。
+             * 视频总帧数超过分段帧数才画：位置 = n*seg_frames 帧换算秒。 */
+            if (S.meta && S.meta.mode === 'video') {
+                var per = (typeof exportCfg === 'function' && exportCfg().seg_frames) || 90;
+                var totalF = d * effFps();
+                if (totalF > per) {
+                    for (var fi = per; fi < totalF; fi += per) {
+                        var tS = fi / effFps();
+                        if (tS >= d) break;
+                        var ks = el('i', 'av-tick av-tick-seg');
+                        ks.style.left = (tS / d * 100) + '%';
+                        ticksEl.appendChild(ks);
+                    }
+                }
             }
             if (m.type === 'multiframe_ref' && Array.isArray(m.frames)) {
                 m.frames.forEach(function (fr) {
