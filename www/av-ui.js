@@ -1770,7 +1770,7 @@ function hasMerge(seg) {
         if (!p) { sbDiag('skip: no plugin'); return Promise.resolve(); }
         if (S.meta.csvUri) {
             sbDiag('readText uri=' + S.meta.csvUri);
-            p.readText({ uri: S.meta.csvUri }).then(function (r) {
+            return p.readText({ uri: S.meta.csvUri }).then(function (r) {
                 sbDiag('readText ok charset=' + (r && r.charset || '?') + ' bytes=' + (r && r.bytes || 0) + ' head=' + String(r && r.text || '').slice(0, 60).replace(/[\r\n]+/g, ' '));
                 applyStoryboard(r && r.text || '');
             }).catch(function (e) {
@@ -1778,7 +1778,7 @@ function hasMerge(seg) {
                 toast('分镜清单读取失败（点顶栏 📋 重新选择）：' + (e && e.message || e));
                 S.meta.csvUri = null; saveAll(false);
             });
-            return;
+            /* v128: promise 已 return，不再裸 return */
         }
         /* v69（老板 2026-11-15 要求）：授权目录就绪后先去「所选目录的上一级」
          * 找 分镜清单.csv，找到就直接读并打点，不用再点顶栏 📋。
@@ -1930,11 +1930,10 @@ function hasMerge(seg) {
             renderSideHead();
             /* 阶段 1 / F-18：音频先读 切分清单.csv 拿段锚点，再做 F-19 比对。
              * 顺序不能反：F-19 的指纹就靠这些起点秒，先比对只会得到 unknown。 */
-            tryAutoAudioCsv().then(function () {
-                checkRebuild();        // F-19：外部重建检测（阶段 0.5）
-            }, function () {
-                checkRebuild();
-            });
+            /* v128：音频链的比对加守卫——视频工程交给下方分镜打点后的编排，
+             * 不然音频链 reject 分支会在 marks 还没 start_seconds 时提前比对 → REBUILD-UNKNOWN */
+            var audioCheck = function () { if (S.meta && S.meta.mode !== 'video') checkRebuild(); };
+            tryAutoAudioCsv().then(audioCheck, audioCheck);
             /* v127：分镜打点完成后才做 F-19 比对（对齐音频侧编排）。
              * 只在视频工程链上（tryAutoStoryboard 内部已判 mode）。 */
             tryAutoStoryboard().then(function () { checkRebuild(); }, function () { checkRebuild(); });
