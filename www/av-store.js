@@ -494,6 +494,15 @@
         };
         /* v96：目标语言（老板 2026-12-04）。音频工程且设置了才写，不编造默认值。 */
         if (meta.mode === 'audio' && meta.target_lang) outDoc.target_language = meta.target_lang;
+        /* v122 老板 12-11 ：视频工程导出设置（分段帧数/分辨率/画面比例），随 marks.json 交给 PC 端消费 */
+        if (meta.mode === 'video' && meta.exportSettings) {
+            var es = meta.exportSettings;
+            var st = {};
+            if (Number(es.seg_frames) > 0) st.seg_frames = Number(es.seg_frames);
+            if (es.resolution && es.resolution !== 'follow') st.resolution = es.resolution;
+            if (es.aspect && es.aspect !== 'follow') st.aspect = es.aspect;
+            if (Object.keys(st).length) outDoc.settings = st;
+        }
         return outDoc;
     }
     /* ---------- 校验工程名（复用 3D 侧规则） ---------- */
