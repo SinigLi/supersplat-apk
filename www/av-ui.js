@@ -1761,10 +1761,13 @@ function hasMerge(seg) {
         sbDiag('applied, total marks now ' + S.marks.marks.length);
     }
 
+    /* v127：返回 Promise——调用方要在分镜打点完成后才跑 F-19 指纹比对
+     * （真机实锤：checkRebuild 先于打点跑，marks 还没 start_seconds，
+     *   93/94 个 '?' 直接误报 REBUILD-UNKNOWN。音频侧早就是这个编排。） */
     function tryAutoStoryboard() {
-        if (S.meta.mode !== 'video' || !S.files || !S.files.length) { sbDiag('skip: not video or no files'); return; }
+        if (S.meta.mode !== 'video' || !S.files || !S.files.length) { sbDiag('skip: not video or no files'); return Promise.resolve(); }
         var p = ms();
-        if (!p) { sbDiag('skip: no plugin'); return; }
+        if (!p) { sbDiag('skip: no plugin'); return Promise.resolve(); }
         if (S.meta.csvUri) {
             sbDiag('readText uri=' + S.meta.csvUri);
             p.readText({ uri: S.meta.csvUri }).then(function (r) {
@@ -1783,7 +1786,7 @@ function hasMerge(seg) {
          * 推不出来（比如某些 provider 不给）才走原来的单文件选择器兜底。 */
         if (p.findSiblingCsv) {
             sbDiag('tryAuto: findSiblingCsv on ' + String(S.meta.folderUri || '').slice(0, 60));
-            p.findSiblingCsv({ uri: S.meta.folderUri, name: '分镜清单.csv' }).then(function (r) {
+            return p.findSiblingCsv({ uri: S.meta.folderUri, name: '分镜清单.csv' }).then(function (r) {
                 if (r && r.found && r.uri) {
                     sbDiag('sibling csv FOUND ' + (r.name || '') + ' -> ' + String(r.uri).slice(0, 60));
                     S.meta.csvUri = r.uri;
@@ -1801,19 +1804,19 @@ function hasMerge(seg) {
                 }
                 badSibling(r);
             }).catch(function (e) { badSibling({ reason: e && (e.message || e) }); });
-            return;
         }
         badSibling({ reason: '插件缺 findSiblingCsv' });
 
         function badSibling(r) {
+            var done = function () { resolve(); };   /* v127 */
             sbDiag('sibling csv NOT found (' + ((r && r.reason) || '父目录无同名文件') + ')');
             /* v69 方案 C 兜底（老板 2026-11-15 同意）：上一级探不到，就自动弹
              * 一次「选分镜清单.csv」的系统选择器。SAF 的 tree 授权天生不含父目录，
              * 这一步必须由用户点一次——但只点这一次，选完记进工程 meta，
              * 以后打开这个工程就直接读，不用再点任何导入按钮。 */
-            if (csvGuideShown) return;
+            if (csvGuideShown) { done(); return; }
             csvGuideShown = true;
-            if (!p.pickCsv) { toast('提示：点顶栏 📋 关联「分镜清单.csv」可自动打多参点'); return; }
+            if (!p.pickCsv) { toast('提示：点顶栏 📋 关联「分镜清单.csv」可自动打多参点'); done(); return; }
             toast('未在上一级找到分镜清单.csv，请选中它（只需选这一次）');
             setTimeout(function () {
                 p.pickCsv().then(function (res) {
@@ -1827,7 +1830,7 @@ function hasMerge(seg) {
                     });
                 }).catch(function (e) {
                     sbDiag('auto pickCsv ERR ' + (e && (e.message || e) || e));
-                });
+                }).then(done, done);
             }, 600);   // 让 toast 先出来，别让选择器把提示遮住
         }
     }
@@ -1932,7 +1935,9 @@ function hasMerge(seg) {
             }, function () {
                 checkRebuild();
             });
-            tryAutoStoryboard();   // v51：文件夹就绪时自动关联分镜清单
+            /* v127：分镜打点完成后才做 F-19 比对（对齐音频侧编排）。
+             * 只在视频工程链上（tryAutoStoryboard 内部已判 mode）。 */
+            tryAutoStoryboard().then(function () { checkRebuild(); }, function () { checkRebuild(); });
             return startServer();
         }).then(function () {
             renderList();
