@@ -1754,6 +1754,22 @@ function hasMerge(seg) {
             for (var q = 0; q < S.files.length; q++) { if (S.files[q].seq === mk.seg) { f = S.files[q]; break; } }
             mk.seg = f ? f.label : String(mk.seg);
         });
+        /* v129：起点秒锚点表——94 行全量落 meta.sbAnchors（镜号→label 与 mark 同规则），
+         * 没有「多参考图」的段也有起点（清单是机器产物，权威来源；对齐音频 segAnchors 设计）。
+         * 只有 CSV 起点秒列存在才写，避免旧清单把锚点表清成空对象。 */
+        var hasStart = parsed.rows.some(function (x) { return x.start != null; });
+        if (hasStart) {
+            var anchors = {};
+            parsed.rows.forEach(function (x) {
+                var f = null;
+                for (var q = 0; q < S.files.length; q++) { if (S.files[q].seq === x.no) { f = S.files[q]; break; } }
+                if (f && x.start != null) anchors[f.label] = { start_seconds: x.start };
+            });
+            if (Object.keys(anchors).length) {
+                S.meta.sbAnchors = anchors;
+                sbDiag('sbAnchors written n=' + Object.keys(anchors).length);
+            }
+        }
         S.marks.marks = window.__storyboard.mergeIntoMarks(S.marks.marks, matched.marks);
         saveAll(false);
         renderTicks(); renderSideHead();
@@ -1993,7 +2009,10 @@ function hasMerge(seg) {
                 });
                 return mk ? mk.start_seconds : null;
             }
-            /* 视频：GB 分镜清单已把每段起点写进 marks（at_seconds 或 start_seconds） */
+            /* 视频：优先查分镜锚点表（v129：清单 94 行全量起点，权威来源），
+             * mark 里的 start_seconds 只做兜底（用户产物，先到先得）。 */
+            var va = (S.meta && S.meta.sbAnchors) ? S.meta.sbAnchors[f.label] : null;
+            if (va && va.start_seconds != null) return va.start_seconds;
             var vm = null;
             (S.marks.marks || []).forEach(function (m) {
                 if (m.seg === f.label) vm = m;
