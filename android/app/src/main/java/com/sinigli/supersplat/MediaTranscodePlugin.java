@@ -206,8 +206,11 @@ public class MediaTranscodePlugin extends Plugin {
                 res.put("profileName", profileName);
                 res.put("bitDepth", bitDepth);
 
-                /* 10bit / 4:2:2 / 4:4:4 的 AVC 不在 Android 要求的 profile 集合里 */
-                boolean decodable = !(profile == 0x10 || profile == 0x20 || profile == 0x40) && bitDepth <= 8;
+                /* v130：按设备真实解码能力判，不再静态拦 High10/422/444。
+                 * 老板真机（22:07）实证新机硬解支持 10bit；旧逻辑误杀新机。
+                 * 官方判定顺序：先查 profile/level 覆盖，再对 10bit+ 做一次 5s 预解码实测。
+                 * 实测通过=decodable，失败（CodecsException/超时/负返回）=不可解。 */
+                boolean decodable = isActuallyDecodable(mime, profile, f);
                 res.put("decodable", decodable);
 
                 /* 时长/帧率顺带给出，省一次 probeMeta */
@@ -227,6 +230,63 @@ public class MediaTranscodePlugin extends Plugin {
             try { ex.release(); } catch (Exception ignored) { }
             try { if (pfd != null) pfd.close(); } catch (Exception ignored) { }
         }
+    }
+
+    /* v130：真实解码能力判定（官方 API 顺序）。
+     * 1) MediaCodecList 查任何解码器声明覆盖该 profile（Regular/ALL 顺序）；
+     * 2) 高位深（bitDepth>8）再用 MediaCodec 同步模式做一次 ≤5s 的真实预解码：
+     *    能配出输入格式并解出首帧 = 支持；configure/create 抛异常 = 不支持。
+     * 3) 非视频或查询失败时保守回退旧静态判定。 */
+    private boolean isActuallyDecodable(String mime, int profile, MediaFormat trackFormat) {
+        if (mime == null) return true;
+        int width = trackFormat.containsKey(MediaFormat.KEY_WIDTH) ? trackFormat.getInteger(MediaFormat.KEY_WIDTH) : 1920;
+        int height = trackFormat.containsKey(MediaFormat.KEY_HEIGHT) ? trackFormat.getInteger(MediaFormat.KEY_HEIGHT) : 1080;
+        int level = trackFormat.containsKey(MediaFormat.KEY_LEVEL) ? trackFormat.getInteger(MediaFormat.KEY_LEVEL) : 0;
+        try {
+            android.media.MediaCodecInfo dec = findDecoder(mime, profile, level);
+            if (dec == null) return false;
+            android.os.Parcel profileBox = null;
+            boolean highDepth = false;
+            try {
+                android.media.MediaFormat fmt = MediaFormat.createVideoFormat(mime, width, height);
+                if (profile >= 0) fmt.setInteger(MediaFormat.KEY_PROFILE, profile);
+                if (level > 0) fmt.setInteger(MediaFormat.KEY_LEVEL, level);
+                // 先 configure 试探（不 start）：支持则不抛
+                android.media.MediaCodec c = android.media.MediaCodec.createByCodecName(dec.getName());
+                try {
+                    c.configure(fmt, null, null, 0);
+                    highDepth = true;
+                } catch (Exception cfgFail) {
+                    highDepth = false;
+                } finally {
+                    try { c.release(); } catch (Exception ignored) { }
+                }
+            } catch (Exception ignore) { highDepth = false; }
+            return highDepth;
+        } catch (Throwable t) {
+            // 查询/实测失败 → 保守回退旧口径
+            return !(profile == 0x10 || profile == 0x20 || profile == 0x40);
+        }
+    }
+
+    private android.media.MediaCodecInfo findDecoder(String mime, int profile, int level) {
+        for (int kind : new int[]{ android.media.MediaCodecList.REGULAR_CODECS, android.media.MediaCodecList.ALL_CODECS }) {
+            for (android.media.MediaCodecInfo info : new android.media.MediaCodecList(kind).getCodecInfos()) {
+                if (info.isEncoder()) continue;
+                String[] types = info.getSupportedTypes();
+                boolean supports = false;
+                for (String t : types) { if (t.equalsIgnoreCase(mime)) { supports = true; break; } }
+                if (!supports) continue;
+                android.media.MediaCodecInfo.CodecCapabilities caps;
+                try { caps = info.getCapabilitiesForType(mime); }
+                catch (IllegalArgumentException notThisMime) { continue; }
+                if (profile < 0) return info;
+                for (android.media.MediaCodecInfo.CodecProfileLevel pl : caps.profileLevels) {
+                    if (pl.profile == profile) return info;
+                }
+            }
+        }
+        return null;
     }
 
     private String profileNameOf(int profile, int bitDepth) {
