@@ -2178,14 +2178,15 @@ function hasMerge(seg) {
     /* ==== v122 需求2：导出设置（分段帧数/分辨率/画面比例）+ 分段帧数标记条 ==== */
     /* 默认值：分段帧数 90（老板 12-11 定）；分辨率/比例默认跟随素材。存 meta.exportSettings。
      * PC 端 qwen2_replace_batch_frames 消费 --edit-megapixels/--edit-aspect，分段帧数决定自动分段粒度。 */
-    var EXPORT_CFG_DEFAULT = { seg_frames: 90, resolution: '480p', aspect: 'follow' };
+    var EXPORT_CFG_DEFAULT = { seg_frames: 90, resolution: '480p', aspect: 'follow', overlap_frames: 15 };
 
     function exportCfg() {
         var es = (S.meta && S.meta.exportSettings) || {};
         return {
             seg_frames: Number(es.seg_frames) > 0 ? Number(es.seg_frames) : EXPORT_CFG_DEFAULT.seg_frames,
             resolution: es.resolution || EXPORT_CFG_DEFAULT.resolution,
-            aspect: es.aspect || EXPORT_CFG_DEFAULT.aspect
+            aspect: es.aspect || EXPORT_CFG_DEFAULT.aspect,
+            overlap_frames: Number(es.overlap_frames) > 0 ? Number(es.overlap_frames) : EXPORT_CFG_DEFAULT.overlap_frames
         };
     }
     /* v131：导出兑现层（av-store buildExport 兜底用）——设置页显示什么，导出就是什么 */
@@ -2217,6 +2218,13 @@ function hasMerge(seg) {
         inFrames.type = 'number'; inFrames.min = '10'; inFrames.max = '600'; inFrames.value = String(es.seg_frames);
         r1.appendChild(inFrames);
         dlg.appendChild(r1);
+
+        /* 续接帧数（v132 老板 12-12 ：分段后段间衔接的重叠帧数；scail2=refframe，viggle=overlap_frames，默认 15） */
+        var r1b = row('\u7EED\u63A5\u5E27\u6570');
+        var inOverlap = el('input', 'av-cfg-input');
+        inOverlap.type = 'number'; inOverlap.min = '0'; inOverlap.max = '60'; inOverlap.value = String(es.overlap_frames);
+        r1b.appendChild(inOverlap);
+        dlg.appendChild(r1b);
 
         /* \u76EE\u6807\u5206\u8FA8\u7387 */
         var r2 = row('\u76EE\u6807\u5206\u8FA8\u7387');
@@ -2251,15 +2259,18 @@ function hasMerge(seg) {
         okB.addEventListener('click', function () {
             var v = Number(inFrames.value);
             if (!isFinite(v) || v < 10 || v > 600) { toast('\u5206\u6BB5\u5E27\u6570\u9700\u5728 10~600 \u4E4B\u95F4'); return; }
+            var vo = Number(inOverlap.value);
+            if (!isFinite(vo) || vo < 0 || vo > 60) { toast('\u7EED\u63A5\u5E27\u6570\u9700\u5728 0~60 \u4E4B\u95F4'); return; }
             if (!S.meta.exportSettings) S.meta.exportSettings = {};
             S.meta.exportSettings.seg_frames = Math.round(v);
+            S.meta.exportSettings.overlap_frames = Math.round(vo);
             S.meta.exportSettings.resolution = selRes.value;
             S.meta.exportSettings.aspect = selAsp.value;
             saveAll(false);
             renderSegMark();
             renderTicks();   /* v125：分段帧数改了，进度条分段点同步重绘 */
             document.body.removeChild(mask);
-            toast('\u5DF2\u4FDD\u5B58\uFF1A\u5206\u6BB5 ' + Math.round(v) + '\u5E27\uFF0C\u5BFC\u51FA\u65F6\u968F marks \u4E00\u8D77\u4EA4\u7ED9 PC');
+            toast('\u5DF2\u4FDD\u5B58\uFF1A\u5206\u6BB5 ' + Math.round(v) + '\u5E27 / \u7EED\u63A5 ' + Math.round(vo) + '\u5E27\uFF0C\u5BFC\u51FA\u65F6\u968F marks \u4E00\u8D77\u4EA4\u7ED9 PC');
         });
     }
 

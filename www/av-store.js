@@ -508,8 +508,17 @@
                     if (esd && Number(esd.seg_frames) > 0) segFrames = Number(esd.seg_frames);
                 } catch (eX) { /* */ }
             }
+            /* v132 老板 12-12 ：续接帧数 overlap_frames 一起导（scail2=refframe，viggle=overlap_frames） */
+            var ovl = Number(es.overlap_frames) > 0 ? Number(es.overlap_frames) : null;
+            if (!ovl) {
+                try {
+                    var esd2 = (typeof window !== 'undefined' && window.__avExportCfg) ? window.__avExportCfg() : null;
+                    if (esd2 && Number(esd2.overlap_frames) > 0) ovl = Number(esd2.overlap_frames);
+                } catch (eY) { /* */ }
+            }
             outDoc.settings = {
                 seg_frames: segFrames || 90,
+                overlap_frames: ovl || 15,
                 resolution: es.resolution || '480p',
                 aspect: es.aspect || 'follow'
             };
