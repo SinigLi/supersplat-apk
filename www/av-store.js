@@ -494,14 +494,25 @@
         };
         /* v96：目标语言（老板 2026-12-04）。音频工程且设置了才写，不编造默认值。 */
         if (meta.mode === 'audio' && meta.target_lang) outDoc.target_language = meta.target_lang;
-        /* v122 老板 12-11 ：视频工程导出设置（分段帧数/分辨率/画面比例），随 marks.json 交给 PC 端消费 */
-        if (meta.mode === 'video' && meta.exportSettings) {
-            var es = meta.exportSettings;
-            var st = {};
-            if (Number(es.seg_frames) > 0) st.seg_frames = Number(es.seg_frames);
-            if (es.resolution && es.resolution !== 'follow') st.resolution = es.resolution;
-            if (es.aspect && es.aspect !== 'follow') st.aspect = es.aspect;
-            if (Object.keys(st).length) outDoc.settings = st;
+        /* v122 老板 12-11 ：视频工程导出设置（分段帧数/分辨率/画面比例），随 marks.json 交给 PC 端消费。
+         * v131 老板 12-12 ：无条件导出——之前「非 follow 才写」导致 settings 整块缺席，
+         * PC 无法区分「没设置」和「故意跟随」；且 exportSettings 缺失时用 exportCfg() 默认值兜底
+         * （App 设置页显示什么，导出就是什么，老板 12-12 定）。 */
+        if (meta.mode === 'video') {
+            var es = meta.exportSettings || {};
+            var segFrames = Number(es.seg_frames) > 0 ? Number(es.seg_frames) : null;
+            if (!segFrames) {
+                /* 兜底：meta 里没有有效设置时取 UI 默认（v122 exportCfg 同源） */
+                try {
+                    var esd = (typeof window !== 'undefined' && window.__avExportCfg) ? window.__avExportCfg() : null;
+                    if (esd && Number(esd.seg_frames) > 0) segFrames = Number(esd.seg_frames);
+                } catch (eX) { /* */ }
+            }
+            outDoc.settings = {
+                seg_frames: segFrames || 90,
+                resolution: es.resolution || '480p',
+                aspect: es.aspect || 'follow'
+            };
         }
         return outDoc;
     }

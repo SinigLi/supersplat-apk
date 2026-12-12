@@ -2188,6 +2188,8 @@ function hasMerge(seg) {
             aspect: es.aspect || EXPORT_CFG_DEFAULT.aspect
         };
     }
+    /* v131：导出兑现层（av-store buildExport 兜底用）——设置页显示什么，导出就是什么 */
+    try { window.__avExportCfg = exportCfg; } catch (eCfg) { /* */ }
 
     function renderSegMark() {
         if (!segMarkEl) return;
