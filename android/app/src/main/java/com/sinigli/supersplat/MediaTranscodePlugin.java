@@ -248,7 +248,12 @@ public class MediaTranscodePlugin extends Plugin {
             android.os.Parcel profileBox = null;
             boolean highDepth = false;
             try {
-                android.media.MediaFormat fmt = MediaFormat.createVideoFormat(mime, width, height);
+                /* v133：探测用 720p 小尺寸。素材原尺寸（如 4K）+ High10 组合会撞
+                 * vendor 硬解 4K 预算（预算只给 8bit），configure 被拒 → 误判"不支持
+                 * High10"。这里探测的是 10bit 解码能力，不是 4K 硬解预算，降到 720p。 */
+                int probeW = Math.min(width, 1280);
+                int probeH = Math.min(height, 720);
+                android.media.MediaFormat fmt = MediaFormat.createVideoFormat(mime, probeW, probeH);
                 if (profile >= 0) fmt.setInteger(MediaFormat.KEY_PROFILE, profile);
                 if (level > 0) fmt.setInteger(MediaFormat.KEY_LEVEL, level);
                 // 先 configure 试探（不 start）：支持则不抛
@@ -264,8 +269,9 @@ public class MediaTranscodePlugin extends Plugin {
             } catch (Exception ignore) { highDepth = false; }
             return highDepth;
         } catch (Throwable t) {
-            // 查询/实测失败 → 保守回退旧口径
-            return !(profile == 0x10 || profile == 0x20 || profile == 0x40);
+            // 查询/实测失败 → 保守回退：只拦 422/444；High10 放行
+            // （老板真机 12-11 实证能播 High10，静态拦误杀面更大）
+            return !(profile == 0x20 || profile == 0x40);
         }
     }
 

@@ -188,7 +188,7 @@ python audio_marks_remap.py <音频目录> --marks marks-audio-xxx.json
 
 **不写回 CSV**：只输出 JSON + 报告，守住 G-1（`audio_man` 维护三套链接列，碰了只制造 diff）。
 
-**自测**：`E:\Python311\python.exe test_audio_marks_remap.py` → 26/26 PASS
+**自测**：`E:\Python311\python.exe shared_tools\tests\test_audio_marks_remap.py` → 31/31 PASS（2026-12-12 测试已迁至 shared_tools/tests/，工具库目录不放测试代码）
 （原样放行 / 切开 / 合并 / 起点秒越界 / 空档 / 无锚点反查 / 无锚点无旧清单）
 
 ## 5. 结构对齐建议（待老板定，定了再写 MYT-0002 需求）
