@@ -538,7 +538,9 @@
     }
 
     function exportGroupInner(id, data, nm) {
-        var plan = window.CC.exportPlan(data);
+        /* v136：inline=false——zip 已带 chars/ + chars_full/ 二进制条目，JSON 内嵌 dataURL 是纯冗余
+         * （老板实测 charcards.json 23.4MB：11 张卡 imgFull 内嵌占 22.2MB） */
+        var plan = window.CC.exportPlan(data, { inline: false });
         if (window.Prog) window.Prog.show('导出卡组…');
         var jsonU8 = new TextEncoder().encode(JSON.stringify(plan.json, null, 2));
         dlog('export: json=' + jsonU8.length + 'B cards=' + plan.json.cards.length +
@@ -559,9 +561,12 @@
                     var rec = aus[cid];
                     if (!cd || !rec || !rec.bytes) return;
                     var ext = rec.ext || (/\.(mp3|wav)$/i.exec(rec.name || '') || [])[1] || 'mp3';
-                    entries['audio/' + safeFileName(cd.name) + '.' + ext] = new Uint8Array(rec.bytes);
+                    /* v136 老板指令：音频直接落 chars_full/<角色名>.<原后缀>——与 PC 音频替换链
+                     * resolve_char_audio 找的 chars_full/<名>.<wav|mp3> 同目录同主名，解包即用零手工。
+                     * 与原图 <名>.png 不同后缀不冲突。audio/ 旧条目停用（导入兼容保留）。 */
+                    entries['chars_full/' + safeFileName(cd.name) + '.' + ext] = new Uint8Array(rec.bytes);
                 });
-                dlog('export: audio entries=' + Object.keys(entries).filter(function (k) { return k.indexOf('audio/') === 0; }).length);
+                dlog('export: audio entries=' + Object.keys(entries).filter(function (k) { return /^chars_full\/[^/]+\.(mp3|wav)$/i.test(k); }).length);
                 goExport();
             }).catch(function (e) {
                 dlog('export: audio read ERR ' + (e && e.message || e));
@@ -664,6 +669,12 @@
                             keys.forEach(function (k) {
                                 if (/^audio\//i.test(k) && !/\/$/.test(k)) {
                                     audioMap[k.replace(/^audio\//i, '')] = unzipped[k];
+                                    return;
+                                }
+                                /* v136：新格式——音频直接在 chars_full/ 里（<角色名>.mp3|wav），按名认回。
+                                 * 注意要在转 dataUrl 前拦截：音频不能进 imgMap。 */
+                                if (/^chars_full\//i.test(k) && /\.(mp3|wav)$/i.test(k) && !/\/$/.test(k)) {
+                                    audioMap[k.replace(/^chars_full\//i, '')] = unzipped[k];
                                     return;
                                 }
                                 if (!/^chars(_full)?\//i.test(k)) return;
