@@ -354,7 +354,10 @@
                      * 具体规则移入 av-audio-store.js，这里只做分发。 */
                     node.points.push(AS.splitPoint(m.at));
                 } else {
-                    node.points.push({ type: 'split', at_frame: frameAt(m.at, fps), at_seconds: Number(m.at.toFixed(2)) });
+                var _spScene = m._sceneSel ? m._sceneSel[String(frameAt(m.at, fps))] : null;   /* v134 F-10 点级场景（未设不写） */
+                var _sp = { type: 'split', at_frame: frameAt(m.at, fps), at_seconds: Number(m.at.toFixed(3)) };
+                if (_spScene) _sp._sceneSel = _spScene;
+                node.points.push(_sp);
                 }
             } else if (m.type === 'multiframe_ref') {
                 if (meta.mode === 'audio') {
@@ -372,9 +375,13 @@
                         node.multiframe_dropped = (node.multiframe_dropped || 0) + nDrop;
                     }
                 } else {
-                    (m.frames || []).forEach(function (fr) {
-                        node.points.push({ type: 'multiframe', at_frame: fr });
-                    });
+            (m.frames || []).forEach(function (fr) {
+                /* v134 F-10：点级场景（multiframe 点）——m._sceneSel[帧号]，未设不写 */
+                var _mp = { type: 'multiframe', at_frame: fr };
+                var _mpScene = m._sceneSel ? m._sceneSel[String(fr)] : null;
+                if (_mpScene) _mp._sceneSel = _mpScene;
+                node.points.push(_mp);
+            });
                 }
             }
         });

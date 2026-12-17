@@ -1422,7 +1422,15 @@
                             if (!cEntry.global_desc && !cEntry.prompt_extend && card.orig_char_desc) cEntry.global_desc = card.orig_char_desc;
                             chars.push(cEntry);
                             if (marksArr.filter(function (m) { return m.seg === shot.id; }).length === 0) {
-                                marksArr.push({ seg: shot.id, type: 'scene' });
+                                /* v134 MYT-0012 F-10：机位级场景（3D 两层）——绑定存 moyutai-scene-shots-<工程>，未设不写 */
+                                var _shotScene = null;
+                                try {
+                                    var _sm = JSON.parse(localStorage.getItem('moyutai-scene-shots-' + currentProject) || '{}') || {};
+                                    _shotScene = _sm[String(shot.id)] || null;
+                                } catch (eSm) { }
+                                var _mObj = { seg: shot.id, type: 'scene' };
+                                if (_shotScene) _mObj.scene = _shotScene;
+                                marksArr.push(_mObj);
                             }
                         }
                     } catch (eMask) {

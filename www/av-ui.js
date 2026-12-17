@@ -97,7 +97,7 @@
     function fmtSize(b) { return CM.fmtSize(b); }
 
     var page, topEl, bodyEl, sideEl, listEl, mainEl, videoEl,
-        ovlEl, btnSplit, btnMerge, btnMulti, btnChar, stepVal, fpsBox,
+        ovlEl, btnSplit, btnMerge, btnMulti, btnChar, stepVal, fpsBox, btnSceneP,
         tlWrap, posEl, tlRange, ticksEl, btnPlay, btnPrev, btnNext,
         railEl, audioCv, emptyHint, emptyTitle, emptySub, rebuildHintEl,
         segMarkEl,   /* v122 需求2：分段帧数常显标记（严格模式下必须先声明，否则赋值抛 ReferenceError） */
@@ -678,6 +678,10 @@ function build() {
         btnMulti = el('button', 'av-ovl-btn av-multi', '▦ 多帧点');
         btnMulti.addEventListener('click', toggleMulti);
         ovlEl.appendChild(btnMulti);
+        /* v134 MYT-0012 F-10：点级场景（参考帧/分割点所在帧精细覆盖） */
+        btnSceneP = el('button', 'av-ovl-btn av-multi', '🏞 点场景');
+        btnSceneP.addEventListener('click', setPointScene);
+        ovlEl.appendChild(btnSceneP);
 
         mainEl.appendChild(ovlEl);
 
@@ -2380,6 +2384,7 @@ function hasMerge(seg) {
         /* F-07：音频没有帧，多帧参考点按钮不该出现在界面上。
          * 之前只是「点了没意义」，现在直接不给按——按钮在但无效比不在更让人困惑。 */
         if (btnMulti) btnMulti.style.display = 'none';
+    if (btnSceneP) btnSceneP.style.display = 'none';   /* v134：音频无帧，点级场景不适用 */
         if (btnChar) btnChar.style.display = '';
     }
 
@@ -3939,6 +3944,44 @@ function hasMerge(seg) {
         }
         saveAll(false);
         renderPos();
+    }
+
+    /* v134 MYT-0012 F-10：点级场景——光标所在帧的参考点/分割点场景绑定（存 multiframe_ref._sceneSel[帧号] / split._sceneSel[帧号]）。
+     * 交互：光标对准参考帧 → 点「点场景」→ 组内选图；当前帧无参考点时提示；已设可清除（TC-930 反向）。
+     * 音频工程隐藏该按钮（音频无帧，点级场景不适用，见 applyAudioStage）。
+     */
+    function setPointScene() {
+        if (S.cur < 0) { toast('先选择片段'); return; }
+        if (!window.ASSETS_UI) { toast('资产库模块未加载', true); return; }
+        var sgId = S.meta.sceneGroupRef;
+        if (!sgId) { toast('先在工程设置里绑定场景组', true); return; }
+        var seg = curSeg();
+        var f = effFps();
+        var t = curTime();
+        var fr = L.frameAt(t, f);
+        /* 找当前帧的参考点（multiframe 优先，其次 split 同帧） */
+        var mf = null, sp = null;
+        S.marks.marks.forEach(function (m) {
+            if (m.seg !== seg) return;
+            if (m.type === 'multiframe_ref' && m.frames && m.frames.indexOf(fr) >= 0) mf = m;
+            if (m.type === 'split' && L.frameAt(m.at, f) === fr) sp = m;
+        });
+        if (!mf && !sp) { toast('当前帧没有参考点/分割点（先用「多帧点」或「分割点」打点）', true); return; }
+        var cur = (mf ? (mf._sceneSel && mf._sceneSel[String(fr)]) : (sp._sceneSel ? sp._sceneSel[String(L.frameAt(sp.at, f))] : null)) || '';
+        window.ASSETS_UI.pickScene({ groupId: sgId, current: cur, allowClear: true }).then(function (r) {
+            if (!r) return;
+            if (r.name == null) {
+                if (mf && mf._sceneSel) { delete mf._sceneSel[String(fr)]; if (!Object.keys(mf._sceneSel).length) delete mf._sceneSel; }
+                if (sp && sp._sceneSel) { delete sp._sceneSel[String(L.frameAt(sp.at, f))]; if (!Object.keys(sp._sceneSel).length) delete sp._sceneSel; }
+                toast('已清除该点场景（继承段级）');
+            } else {
+                var key = String(fr);
+                if (mf) { if (!mf._sceneSel) mf._sceneSel = {}; mf._sceneSel[key] = r.name; }
+                else if (sp) { if (!sp._sceneSel) sp._sceneSel = {}; sp._sceneSel[key] = r.name; }
+                toast('点场景已设：' + r.name);
+            }
+            saveAll(false);
+        });
     }
 
     /* ---------- 步进 ---------- */

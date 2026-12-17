@@ -1117,6 +1117,11 @@ waitUI(function () {
         '<button class="sd-dir-btn sd-shot-btn" data-shot="relocate" title="重定位：把选中的机位移到当前视角（含裁剪/焦距）">📍 重定位</button>' +
         '<button class="sd-dir-btn sd-shot-btn" data-shot="remove" title="移除选中的机位">－ 移除</button>' +
       '</div>' +
+      /* v134 MYT-0012 F-10：机位级场景绑定（3D 两层：机位 > 工程 > 无） */
+      '<div class="sd-dir-row">' +
+        '<button class="sd-dir-btn sd-shot-btn" data-shot="scene" title="给选中机位绑定场景图（资产库·场景资产）">🏞 场景</button>' +
+        '<span data-shot="scenetxt" style="flex:1;min-width:0;font-size:12px;color:#8b98ad;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>' +
+      '</div>' +
       '<div class="sd-dir-row">' +
         '<button class="sd-dir-btn sd-shot-btn" data-shot="goto" title="进入该机位视角（再点退出并保存）">👁 查看</button>' +
         '<button class="sd-dir-btn sd-shot-btn" data-shot="render" title="渲染照片：按所选画幅从机位出 PNG">📷 渲染</button>' +
@@ -1209,7 +1214,8 @@ waitUI(function () {
       }
       const has = !!list.value;
       ["remove", "render", "relocate"].forEach(a => { const b = btn(a); if (b) b.disabled = !has; });
-      svFill();
+      sceneTxtFill();
+    svFill();
       syncViewUI();
     }
     const curId = () => { const v = list && list.value; return v ? Number(v) : 0; };
@@ -1384,6 +1390,39 @@ waitUI(function () {
       } else {
         showMsg("渲染失败：" + ((r && (r.detail || r.reason)) || "未知"));
       }
+    };
+
+    /* v134 MYT-0012 F-10：机位级场景绑定（3D 两层：机位 marks[].scene > 工程 > 无）。 */
+    function sceneKey() { return "moyutai-scene-shots-" + (window.__sceneProjectName || "default"); }
+    function sceneMap() {
+      try { return JSON.parse(localStorage.getItem(sceneKey()) || "{}") || {}; } catch (e) { return {}; }
+    }
+    function sceneSave(map) {
+      try { localStorage.setItem(sceneKey(), JSON.stringify(map)); } catch (e) { }
+    }
+    function sceneTxtFill() {
+      const el = document.querySelector('[data-shot="scenetxt"]');
+      if (!el) return;
+      const id = curId();
+      const map = sceneMap();
+      el.textContent = id && map[String(id)] ? ("场景：" + map[String(id)]) : (id ? "场景：用工程默认" : "");
+    }
+    const bScene = btn("scene");
+    if (bScene) bScene.onclick = (e) => {
+      e.stopPropagation();
+      const id = curId();
+      if (!id) { showMsg("先选一个机位"); return; }
+      if (!window.ASSETS_UI) { showMsg("资产库模块未加载"); return; }
+      const sgId = localStorage.getItem("moyutai-scene-sg-" + (window.__sceneProjectName || "default"));
+      if (!sgId) { showMsg("先在编辑器顶栏「选择场景组」绑定场景资产组"); return; }
+      window.ASSETS_UI.pickScene({ groupId: sgId, current: sceneMap()[String(id)], allowClear: true }).then(r => {
+        if (!r) return;
+        const map = sceneMap();
+        if (r.name == null) { delete map[String(id)]; showMsg("已清除该机位场景（用工程默认）"); }
+        else { map[String(id)] = r.name; showMsg("机位场景已设：" + r.name); }
+        sceneSave(map);
+        sceneTxtFill();
+      });
     };
 
     if (bReset) bReset.onclick = (e) => {
