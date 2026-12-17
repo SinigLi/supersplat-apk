@@ -1450,9 +1450,14 @@
         if (freeShotId != null && d.removeShot) { try { d.removeShot(freeShotId); SLOG('临时机位已移除'); } catch (eRm) { } }
         SLOG('打包 marks.json（chars=' + chars.length + '，遮罩=' + Object.keys(pngByPath).length + '）…');
         var text = JSON.stringify(marks);
-        var name = sceneExportName(hasMask);
+        /* v139 ④：绑了场景组时无遮罩也出 zip，文件名跟着走 zip（内容与扩展名必须一致） */
+        var _sgBound = false;
+        try { _sgBound = !!(localStorage.getItem('moyutai-scene-sg-' + currentProject) && window.ASSETS && window.ASSETS.sceneExportPlan); } catch (eSb) { }
+        var name = sceneExportName(hasMask || _sgBound);
         var bytes;
-        if (hasMask) {
+        /* v139 ④：绑定场景组时无遮罩也出 zip（老板 22:47：打标结果要带场景 JSON+图，
+         * 与视频工程同构）。_sgBound 在上方 name 计算前已定。 */
+        if (hasMask || _sgBound) {
             if (!window.fflate) { toast('fflate 未加载，无法打包遮罩', true); return { ok: false }; }
             var entries = { 'marks.json': window.fflate.strToU8(text) };
             /* v114：角色图 + 遮罩合并（原 v112 在此合并 charFiles 后又被第二个 var entries 覆盖清空——20:43 包实锤） */
@@ -1484,6 +1489,8 @@
     window.__sceneMarksExport = { run: sceneExportMarks };
     /* v134 MYT-0012 F-08：3D 工程选场景组——存 moyutai-scene-sg-<工程>（组id）+ -def（默认图名），
      * marks 导出（scene_group/scene 顶层）与场景包打包（F-09）同源读取。 */
+    /* v139 ④：两级选择（老板 22:47：先选组，再选组内场景图，绑默认图）——
+     * 选完组立即弹第二级 pickScene；-def 就是 3D 工程默认图，之前只有读取没有写入 UI。 */
     function openScenePickerBar() {
         if (!currentProject) { toast('先打开一个 3D 工程'); return; }
         if (!window.ASSETS_UI) { toast('资产库模块未加载'); return; }
@@ -1491,7 +1498,15 @@
             if (!r) return;
             localStorage.setItem('moyutai-scene-sg-' + currentProject, r.id);
             localStorage.removeItem('moyutai-scene-sg-' + currentProject + '-def');   /* 换组后默认图失效 */
-            toast('已绑场景组「' + r.name + '」。可在资产库里设工程默认图（TC-930 反向：清空即删键不留痕）');
+            /* 第二级：选组内默认场景图（可跳过=不设默认，逐机位选） */
+            window.ASSETS_UI.pickScene({ groupId: r.id, current: null, allowClear: true }).then(function (ps) {
+                if (ps && ps.name != null) {
+                    localStorage.setItem('moyutai-scene-sg-' + currentProject + '-def', ps.name);
+                    toast('已绑组「' + r.name + '」，默认图「' + ps.name + '」');
+                } else {
+                    toast('已绑场景组「' + r.name + '」（未设默认图，可逐机位选）');
+                }
+            });
         });
     }
     /* v101b：顶栏「选择卡组」——复用 cgm-sheet 全局卡组选择器（与导演台/音频同源），

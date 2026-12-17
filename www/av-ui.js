@@ -679,7 +679,7 @@ function build() {
         btnMulti.addEventListener('click', toggleMulti);
         ovlEl.appendChild(btnMulti);
         /* v134 MYT-0012 F-10：点级场景（参考帧/分割点所在帧精细覆盖） */
-        btnSceneP = el('button', 'av-ovl-btn av-multi', '🏞 点场景');
+        btnSceneP = el('button', 'av-ovl-btn av-multi', '🏞 场景');   /* v139 ②：文案「点场景」→「场景」，一排 5 键窄屏被挤出屏幕（老板 22:47 看不到入口的根因） */
         btnSceneP.addEventListener('click', setPointScene);
         ovlEl.appendChild(btnSceneP);
 
@@ -4345,7 +4345,17 @@ function hasMerge(seg) {
             }
         }
         var maskCount = resolved.count;
-        var needZip = maskCount > 0 || !!groupPack;
+        /* v139 ③：场景打包（老板 22:47：视频导出没带场景）——工程设置里绑了场景组就随包带出
+         * scenes.json + scenes/<名>.<ext>，与 3D 导出（projects-ui F-09）同构。读不到不阻塞导出。 */
+        var scenePack = null;
+        if (S.meta && S.meta.sceneGroupRef && window.ASSETS && window.ASSETS.sceneExportPlan) {
+            try {
+                var _sp = await window.ASSETS.sceneExportPlan(S.meta.sceneGroupRef);
+                if (_sp && _sp.ok && _sp.images && _sp.images.length) scenePack = _sp;
+                dlog('export: scene pack gid=' + S.meta.sceneGroupRef + ' imgs=' + (_sp && _sp.images ? _sp.images.length : 0));
+            } catch (eSp) { dlog('export: scene pack ERR ' + (eSp && eSp.message || eSp)); }
+        }
+        var needZip = maskCount > 0 || !!groupPack || !!scenePack;
         if (window.Prog) window.Prog.set(0.86, groupPack ? ('卡绋 ' + groupPack.count + ' 觇色') : '编码　');
         /* F-12：导出文件名按模式区分（音频 marks-audio-，视频 marks-），互不覆盖 */
         var name = 'marks-' + (S.meta && S.meta.mode === 'audio' ? 'audio-' : '') +
@@ -4357,6 +4367,12 @@ function hasMerge(seg) {
             if (!window.fflate) { toast('fflate 未加载，无法打包遮罩', true); return; }
             var entries = { 'marks.json': window.fflate.strToU8(text) };
             Object.keys(resolved.pngByPath).forEach(function (p) { entries[p] = resolved.pngByPath[p]; });
+            /* v139 ③：场景条目进包（scenes.json + scenes/），与 3D F-09 完全同构 */
+            if (scenePack) {
+                entries['scenes.json'] = new TextEncoder().encode(JSON.stringify(scenePack.json, null, 2));
+                scenePack.images.forEach(function (im) { entries['scenes/' + im.name + '.' + im.ext] = im.u8; });
+                dlog('export: scene entries=' + scenePack.images.length);
+            }
             var groupCount = 0;
             if (groupPack) {
                 Object.keys(groupPack.entries).forEach(function (k) { entries[k] = groupPack.entries[k]; });

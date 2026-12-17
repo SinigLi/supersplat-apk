@@ -10,6 +10,22 @@
  */
 (function () {
     'use strict';
+/* v139 ①：键盘避让（老板 22:47：角色改名/全局描述/提示词扩写输入框被软键盘盖住）。
+ * 底部抽屉 position:fixed 不感知键盘——监听 visualViewport，键盘弹起时把 body 打上
+ * .kb-open + CSS 变量 --kb-h，抽屉整体上移。Android WebView(138) 支持 visualViewport。 */
+(function(){
+  function kbApply(){
+    try{
+      var kb=Math.max(0,(window.innerHeight||0)-(window.visualViewport?window.visualViewport.height:window.innerHeight));
+      if(kb>60){document.body.classList.add('kb-open');document.documentElement.style.setProperty('--kb-h',Math.ceil(kb)+'px');}
+      else{document.body.classList.remove('kb-open');document.documentElement.style.setProperty('--kb-h','0px');}
+    }catch(e){}
+  }
+  if(window.__kbLiftInit)return;window.__kbLiftInit=true;
+  if(window.visualViewport){window.visualViewport.addEventListener('resize',kbApply);window.visualViewport.addEventListener('scroll',kbApply);}
+  window.addEventListener('resize',kbApply);
+  kbApply();
+})();
     /* v59i：真机排障日志（Capacitor DebugLog，[cg] 前缀；与 [av] 同通道） */
     function dlog(msg) {
         try {
@@ -50,6 +66,8 @@
         '.cgm-sheet.open{display:flex}',
         '.cgm-mask{position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.55)}',
         '.cgm-card{position:relative;background:#0b0e14;border-radius:20px 20px 0 0;max-height:92vh;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom,0px)}',
+        /* v139 ①：键盘避让（同 assets-ui .ast-card） */
+        '.kb-open .cgm-card{transform:translateY(calc(-1 * var(--kb-h,0px)))}',
         '.cgm-grab{width:36px;height:4px;border-radius:2px;background:#2a3345;margin:10px auto 0}',
         '.cgm-head{display:flex;align-items:center;gap:8px;padding:10px 16px 12px;border-bottom:1px solid #2a3345}',
         '.cgm-head .ttl{flex:1;font-size:16px;font-weight:700;color:#e6eef9}',
