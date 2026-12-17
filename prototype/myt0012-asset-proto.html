@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MYT-0012 交互 Demo — 资产库 / 角色卡音频 / 场景资产</title>
+<style>
+  :root { --bg:#0b0f17; --card:#141a26; --line:#2a3345; --txt:#e6eef9; --sub:#8fa0b8; --pri:#7c6cf0; --ok:#3ecf8e; --warn:#f0a35c; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  body { background:#05070c; font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; display:flex; justify-content:center; min-height:100vh; padding:16px; }
+  #phone { width:420px; max-width:100%; background:var(--bg); border-radius:24px; border:1px solid var(--line); overflow:hidden; display:flex; flex-direction:column; height:820px; position:relative; }
+  .hdr { padding:14px 16px 10px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; flex:0 0 auto; }
+  .hdr .back { width:34px; height:34px; border-radius:9px; border:1px solid var(--line); background:var(--card); color:var(--txt); font-size:16px; cursor:pointer; }
+  .hdr h1 { font-size:17px; color:var(--txt); flex:1; }
+  .hdr .step { font-size:11px; color:var(--sub); }
+  .body { flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:12px; }
+  .hint { font-size:12px; color:var(--sub); line-height:1.6; background:rgba(124,108,240,.08); border:1px dashed rgba(124,108,240,.35); border-radius:10px; padding:8px 12px; }
+  /* 资产库两张大卡 */
+  .asset-big { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px 18px; cursor:pointer; display:flex; align-items:center; gap:14px; transition:border-color .15s; }
+  .asset-big:active { border-color:var(--pri); }
+  .asset-big .ico { font-size:30px; }
+  .asset-big b { color:var(--txt); font-size:16px; display:block; margin-bottom:4px; }
+  .asset-big span { color:var(--sub); font-size:12px; }
+  /* 组卡片 */
+  .grp { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; display:flex; gap:12px; align-items:center; cursor:pointer; }
+  .grp .ava { width:52px; height:52px; border-radius:12px; background:#1c2433; display:flex; align-items:center; justify-content:center; font-size:24px; overflow:hidden; flex:0 0 auto; color:var(--sub); }
+  .grp .ava img { width:100%; height:100%; object-fit:cover; }
+  .grp .meta { flex:1; min-width:0; }
+  .grp .meta b { color:var(--txt); font-size:15px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .grp .meta span { color:var(--sub); font-size:12px; }
+  .btn { border:1px solid var(--line); background:var(--card); color:var(--txt); border-radius:10px; padding:9px 14px; font-size:13px; cursor:pointer; }
+  .btn.primary { background:var(--pri); border-color:var(--pri); color:#fff; }
+  .btn.danger { color:#ff7a7a; }
+  .btn.sm { padding:6px 10px; font-size:12px; border-radius:8px; }
+  .btn[disabled] { opacity:.4; cursor:not-allowed; }
+  .row { display:flex; gap:8px; }
+  input[type=text] { flex:1; background:#161b26; border:1px solid var(--line); border-radius:9px; padding:9px 12px; color:var(--txt); font-size:14px; min-width:0; }
+  input[type=text]:focus { outline:none; border-color:var(--pri); }
+  /* 属性面板（抽屉顶部） */
+  .prop { background:linear-gradient(180deg,rgba(124,108,240,.14),rgba(124,108,240,.05)); border:1px solid rgba(124,108,240,.45); border-radius:14px; padding:12px; display:flex; flex-direction:column; gap:9px; }
+  .prop .pt { font-size:12px; color:#b3a8ff; font-weight:600; }
+  .prop .pl { display:flex; gap:8px; align-items:center; }
+  .prop label { font-size:12px; color:var(--sub); width:44px; flex:0 0 auto; text-align:right; }
+  .prop .fname { flex:1; font-size:12px; color:var(--txt); background:#161b26; border:1px solid var(--line); border-radius:9px; padding:8px 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .prop .fname.empty { color:var(--sub); }
+  /* 角色列表行 */
+  .charrow { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:flex; align-items:center; gap:10px; cursor:pointer; }
+  .charrow.sel { border-color:var(--pri); background:rgba(124,108,240,.12); }
+  .charrow .ch-ava { width:40px; height:40px; border-radius:9px; background:#1c2433; overflow:hidden; flex:0 0 auto; display:flex; align-items:center; justify-content:center; font-size:18px; color:var(--sub); }
+  .charrow .ch-ava img { width:100%; height:100%; object-fit:cover; }
+  .charrow b { color:var(--txt); font-size:14px; flex:1; }
+  .charrow .aud { font-size:11px; color:var(--sub); }
+  .charrow .aud.has { color:var(--ok); }
+  /* 场景图格子 */
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .scene { aspect-ratio:1; background:#1c2433; border:1px solid var(--line); border-radius:10px; overflow:hidden; position:relative; cursor:pointer; display:flex; align-items:center; justify-content:center; color:var(--sub); font-size:11px; }
+  .scene img { width:100%; height:100%; object-fit:cover; }
+  .scene .del { position:absolute; top:3px; right:3px; width:20px; height:20px; border-radius:50%; background:rgba(0,0,0,.6); color:#ff7a7a; font-size:11px; display:flex; align-items:center; justify-content:center; }
+  /* sheet 抽屉 */
+  .sheet { position:absolute; inset:0; background:rgba(0,0,0,.5); display:none; }
+  .sheet.open { display:block; }
+  .sheet .inner { position:absolute; inset:0; background:var(--bg); display:flex; flex-direction:column; }
+  .sheet .shead { padding:14px 16px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; }
+  .sheet .shead b { color:var(--txt); flex:1; font-size:16px; }
+  .sheet .sbody { flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:12px; }
+  .toast { position:absolute; left:50%; bottom:90px; transform:translateX(-50%); background:#222b3d; color:var(--txt); font-size:13px; padding:9px 18px; border-radius:20px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:99; max-width:85%; text-align:center; }
+  .toast.show { opacity:1; }
+  .sec { font-size:12px; color:var(--sub); margin-top:4px; }
+  .tag { font-size:10px; color:#b3a8ff; border:1px solid rgba(124,108,240,.4); border-radius:6px; padding:1px 6px; }
+</style>
+</head>
+<body>
+<div id="phone">
+  <!-- ① 主页（新增资产库入口） -->
+  <div class="hdr"><h1>🏠 开始页</h1><span class="step">S1 主页</span></div>
+  <div class="body" id="pg-home">
+    <div class="hint">变化点：主页新增「📦 资产库」按钮；原「🎭 角色卡」入口移入资产库（主页不再直接出现）。</div>
+    <div class="asset-big" onclick="go('pg-asset')"><div class="ico">📦</div><div><b>资产库</b><span>角色卡库 · 场景资产</span></div></div>
+    <div class="asset-big" onclick="toast('原有功能，不在本次范围')"><div class="ico">🎬</div><div><b>视频工程</b><span>原有入口</span></div></div>
+    <div class="asset-big" onclick="toast('原有功能，不在本次范围')"><div class="ico">🧊</div><div><b>3D 工程</b><span>原有入口</span></div></div>
+  </div>
+
+  <!-- ② 资产库 -->
+  <div class="hdr" id="pg-asset" style="display:none"><button class="back" onclick="go('pg-home')">←</button><h1>📦 资产库</h1><span class="step">S2 资产库</span></div>
+  <div class="body" id="pg-asset-b" style="display:none">
+    <div class="hint">资产库两个入口。角色卡库 = 现有功能整体搬进来；场景资产 = 新增。</div>
+    <div class="asset-big" onclick="openCardLib()"><div class="ico">🎭</div><div><b>角色卡库</b><span>组/角色/词条/音频绑定</span></div></div>
+    <div class="asset-big" onclick="openSceneLib()"><div class="ico">🏞️</div><div><b>场景资产</b><span>场景组管理，供打标绑定</span></div></div>
+  </div>
+
+  <!-- ③ 角色卡组编辑抽屉（现有页 + 新属性面板） -->
+  <div class="sheet" id="sh-card"><div class="inner">
+    <div class="shead"><b>卡组编辑 — <span id="cgName">示例卡组</span></b><button class="btn sm" onclick="closeSheet('sh-card')">完成</button></div>
+    <div class="sbody">
+      <div class="hint">变化点：点下方任意角色 → 顶部出现属性面板（点谁显示谁）。可改名、选音频（mp3/wav）、试听。</div>
+      <div id="propPanel"></div>
+      <div class="sec">角色（点角色显示属性）</div>
+      <div id="charList" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div class="row"><input type="text" id="newChar" placeholder="新角色名"><button class="btn" onclick="addChar()">添加</button></div>
+      <div class="row"><button class="btn" onclick="toast('导出 zip：charcards.json + chars/*.jpg + audio/<角色名>.mp3|wav（F-04）')">导出</button><button class="btn" onclick="toast('导入自动认回 audio/ 音频（F-05）')">导入</button></div>
+    </div>
+  </div></div>
+
+  <!-- ④ 场景资产 -->
+  <div class="hdr" id="pg-scene" style="display:none"><button class="back" onclick="backToAsset()">←</button><h1>🏞️ 场景资产</h1><button class="btn sm primary" onclick="newSceneGrp()">新建组</button></div>
+  <div class="body" id="pg-scene-b" style="display:none">
+    <div class="hint">布局参考角色卡库：组卡片列表 → 进组编辑（改名/场景图导入导出）。打标工程绑定一个组后下拉选图。</div>
+    <div id="sceneGrpList" style="display:flex;flex-direction:column;gap:10px"></div>
+  </div>
+
+  <!-- ⑤ 场景组编辑抽屉 -->
+  <div class="sheet" id="sh-scene"><div class="inner">
+    <div class="shead"><b>场景组编辑 — <span id="sgName"></span></b><button class="btn sm" onclick="closeSheet('sh-scene')">完成</button></div>
+    <div class="sbody">
+      <div class="hint">场景图导入：支持多选图片。导出 zip = scenes.json + scenes/<场景名>.jpg（F-07）。打标绑定后标记只记场景图名称。</div>
+      <div class="row"><input type="text" id="sgNameInput" placeholder="组名" onchange="renameSceneGrp()"><button class="btn" onclick="toast('导出 scenes.zip')">导出</button><button class="btn" onclick="toast('导入 scenes.zip 自动认回')">导入</button></div>
+      <div class="sec">场景图（点图名可改，点 × 删除）</div>
+      <div class="grid" id="sceneGrid"></div>
+      <button class="btn" onclick="addScenes()">＋ 导入场景图</button>
+    </div>
+  </div></div>
+
+  <!-- ⑥ 打标绑定演示 -->
+  <div class="hdr" id="pg-mark" style="display:none"><button class="back" onclick="go('pg-home')">←</button><h1>🎬 打标工程（演示）</h1><span class="step">S3 绑定场景</span></div>
+  <div class="body" id="pg-mark-b" style="display:none">
+    <div class="hint">变化点：工程设置区新增「绑定场景组」（交互参考现有选角色卡组）。绑定后打标面板出现场景图下拉。</div>
+    <div class="prop">
+      <div class="pt">工程设置</div>
+      <div class="pl"><label>场景组</label><button class="btn sm" id="bindBtn" onclick="bindScene()">未绑定，点选择</button></div>
+      <div class="pl" id="markSelRow" style="display:none"><label>场景图</label><select id="markSel" style="flex:1;background:#161b26;border:1px solid var(--line);border-radius:9px;padding:9px;color:var(--txt)"></select></div>
+    </div>
+    <div class="sec" id="markNote"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+<script>
+'use strict';
+/* demo 数据（内存，不持久化） */
+var cardGrp = { name:'魔法少女小圆', chars:[
+  { name:'小圆', img:null, aud:null }, { name:'沙耶香', img:null, aud:null }, { name:'麻美', img:null, aud:null } ]};
+var selChar = -1;
+var sceneGrps = [ { name:'学校走廊', scenes:[] } ];
+var curSceneGrp = 0;
+var $ = function(id){ return document.getElementById(id); };
+function go(id){ ['pg-home','pg-asset','pg-scene','pg-mark'].forEach(function(p){ $(p).style.display='none'; if($(p+'-b')) $(p+'-b').style.display='none'; });
+  if(id!=='pg-home'){ $(id).style.display='flex'; $(id+'-b').style.display='flex'; } }
+function toast(m){ var t=$('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(function(){ t.classList.remove('show'); },2200); }
+function closeSheet(id){ $(id).classList.remove('open'); }
+function backToAsset(){ go('pg-asset'); }
+
+/* S3 打标入口 */
+function openCardLib(){ renderChars(); go('pg-asset'); setTimeout(function(){ $('sh-card').classList.add('open'); },120); }
+function openSceneLib(){ renderSceneGrps(); go('pg-scene'); }
+function openMarkDemo(){ go('pg-mark'); }
+
+/* 角色卡抽屉 */
+function renderChars(){
+  var L=$('charList'); L.innerHTML='';
+  cardGrp.chars.forEach(function(c,i){
+    var d=document.createElement('div'); d.className='charrow'+(i===selChar?' sel':'');
+    d.innerHTML='<div class="ch-ava">'+(c.img?'<img src="'+c.img+'">':'🙂')+'</div><b>'+c.name+'</b><span class="aud'+(c.aud?' has':'')+'">'+(c.aud?('♪ '+c.aud.name):'未绑音频')+'</span>';
+    d.onclick=function(){ selChar=i; renderChars(); renderProp(); };
+    L.appendChild(d);
+  });
+}
+function renderProp(){
+  var P=$('propPanel');
+  if(selChar<0){ P.innerHTML=''; return; }
+  var c=cardGrp.chars[selChar];
+  P.innerHTML='<div class="prop"><div class="pt">属性 — '+c.name+'</div>'+
+    '<div class="pl"><label>名称</label><input type="text" id="pName" value="'+c.name+'" onchange="renameChar()"></div>'+
+    '<div class="pl"><label>音频</label><div class="fname'+(c.aud?'':' empty')+'" id="pAud">'+(c.aud?c.aud.name:'未设置（选 mp3/wav，拷贝进本地空间）')+'</div>'+
+    '<button class="btn sm" onclick="pickAudio()">🎵 选音频</button>'+
+    '<button class="btn sm" id="pPlay" onclick="playAud()"'+(c.aud?'':' disabled')+'>▶ 试听</button>'+
+    (c.aud?'<button class="btn sm danger" onclick="delAud()">✕ 移除</button>':'')+'</div></div>';
+}
+function renameChar(){ var v=$('pName').value.trim(); if(!v){ toast('名称不能为空'); return; }
+  cardGrp.chars[selChar].name=v; renderChars(); toast('已改名（同名规则：chars/、audio/ 都跟角色名走）'); }
+function pickAudio(){
+  var inp=document.createElement('input'); inp.type='file'; inp.accept='.mp3,.wav,audio/mpeg,audio/wav';
+  inp.onchange=function(){ var f=inp.files[0]; if(!f) return;
+    if(!/\.mp3$|\.wav$/i.test(f.name)){ toast('只支持 mp3/wav'); return; }
+    cardGrp.chars[selChar].aud={ name:f.name, url:URL.createObjectURL(f) };
+    renderChars(); renderProp(); toast('已拷贝到本地空间（IndexedDB，同 chars_full 模式）'); };
+  inp.click();
+}
+function playAud(){
+  var c=cardGrp.chars[selChar]; if(!c.aud) return;
+  if(window._au) window._au.pause();
+  window._au=new Audio(c.aud.url); window._au.play(); toast('试听中：'+c.aud.name);
+}
+function delAud(){ cardGrp.chars[selChar].aud=null; renderChars(); renderProp(); toast('已移除'); }
+function addChar(){ var v=$('newChar').value.trim(); if(!v){ toast('角色名不能为空'); return; }
+  cardGrp.chars.push({name:v,img:null,aud:null}); $('newChar').value=''; renderChars(); toast('已添加 '+v); }
+
+/* 场景资产 */
+function renderSceneGrps(){
+  var L=$('sceneGrpList'); L.innerHTML='';
+  sceneGrps.forEach(function(g,i){
+    var d=document.createElement('div'); d.className='grp';
+    d.innerHTML='<div class="ava">🏞️</div><div class="meta"><b>'+g.name+'</b><span>'+g.scenes.length+' 张场景图</span></div><button class="btn sm">编辑</button>';
+    d.onclick=function(){ curSceneGrp=i; openSceneGrp(); };
+    L.appendChild(d);
+  });
+}
+function newSceneGrp(){ sceneGrps.push({name:'新场景组',scenes:[]}); renderSceneGrps(); toast('已新建，点进去编辑'); }
+function openSceneGrp(){
+  var g=sceneGrps[curSceneGrp]; $('sgName').textContent=g.name; $('sgNameInput').value=g.name;
+  renderSceneGrid(); $('sh-scene').classList.add('open');
+}
+function renderSceneGrid(){
+  var G=$('sceneGrid'); G.innerHTML='';
+  sceneGrps[curSceneGrp].scenes.forEach(function(s,i){
+    var d=document.createElement('div'); d.className='scene';
+    d.innerHTML=(s.url?'<img src="'+s.url+'">':'🏞️')+'<div class="del" onclick="event.stopPropagation();delScene('+i+')">✕</div>';
+    d.title=s.name; G.appendChild(d);
+  });
+}
+function addScenes(){
+  var inp=document.createElement('input'); inp.type='file'; inp.accept='image/*'; inp.multiple=true;
+  inp.onchange=function(){ for(var i=0;i<inp.files.length;i++){ var f=inp.files[i];
+    sceneGrps[curSceneGrp].scenes.push({ name:f.name.replace(/\.[^.]+$/,''), url:URL.createObjectURL(f) }); }
+    renderSceneGrid(); $('sgName').textContent=sceneGrps[curSceneGrp].name; toast('已导入 '+inp.files.length+' 张（拷贝进本地空间）'); };
+  inp.click();
+}
+function delScene(i){ sceneGrps[curSceneGrp].scenes.splice(i,1); renderSceneGrid(); }
+function renameSceneGrp(){ var v=$('sgNameInput').value.trim(); if(!v) return; sceneGrps[curSceneGrp].name=v; $('sgName').textContent=v; renderSceneGrps(); }
+
+/* 打标绑定演示 */
+function bindScene(){
+  var inp=document.createElement('select'); inp.style.cssText='position:absolute;opacity:0';
+  var opts='<option value="-1">— 选择场景组 —</option>'+sceneGrps.map(function(g,i){return '<option value="'+i+'">'+g.name+'</option>';}).join('');
+  inp.innerHTML=opts; document.body.appendChild(inp);
+  inp.onchange=function(){ var v=+inp.value; document.body.removeChild(inp); if(v<0) return;
+    var g=sceneGrps[v]; $('bindBtn').textContent='已绑定：'+g.name+'（点更换）';
+    var sel=$('markSel'); sel.innerHTML=g.scenes.length?g.scenes.map(function(s){return '<option>'+s.name+'</option>';}).join(''):'<option>（组内无图）</option>';
+    $('markSelRow').style.display='flex';
+    $('markNote').textContent='打标时每个标记只写所选场景图名称（如「'+(g.scenes[0]?g.scenes[0].name:'场景1')+'」）；导出 marks 包时把「'+g.name+'」组一并打包（F-09）。';
+    toast('已绑定场景组：'+g.name); };
+  inp.click();
+}
+
+/* 主页快捷演示入口 */
+(function(){ var b=document.createElement('button'); b.className='btn'; b.textContent='▶ 顺带看打标绑定演示（S3）';
+  b.onclick=openMarkDemo; $('pg-home').appendChild(b); })();
+</script>
+</body>
+</html>
