@@ -141,6 +141,7 @@
         /* 图名规则：组内唯一、去后缀；写元数据 + 图字节双写，失败回滚元数据 */
         imgAdd: function (gid, name, dataUrl) {
             var self = this;
+            dlog('[assets] imgAdd gid=' + gid + ' name=' + name + ' bytes=' + (dataUrl || '').length);
             name = String(name || '').trim();
             var ext = dataUrlExt(dataUrl);
             var g = this.get(gid);
@@ -153,8 +154,10 @@
             return tx(SCENE_DB, SCENE_STORE, 'readwrite', function (os) {
                 os.put({ dataUrl: dataUrl, ts: Date.now() }, gid + '::' + name);
             }).then(function () {
+                dlog('[assets] imgAdd OK name=' + name + ' ext=' + ext);
                 return { ok: true, name: name, ext: ext };
             }, function (e) {
+                dlog('[assets] imgAdd IDB-ERR name=' + name + ' : ' + ((e && e.message) || e));
                 /* IDB 失败 → 回滚元数据条目 */
                 var g2 = self.get(gid);
                 if (g2) { g2.items = g2.items.filter(function (x) { return x.name !== name; }); _write(_raw()); }
@@ -229,6 +232,7 @@
 
         /* ================= 音频（大文件） ================= */
         auPut: function (gid, cardId, bytes, mime, name) {
+            dlog('[assets] auPut gid=' + gid + ' cardId=' + cardId + ' name=' + name + ' bytes=' + (bytes ? bytes.byteLength || bytes.length : 0) + ' mime=' + mime);
             var ext = /\.([a-z0-9]+)$/i.exec(String(name || ''));
             return tx(AUDIO_DB, AUDIO_STORE, 'readwrite', function (os) {
                 os.put({ bytes: bytes, mime: mime || 'audio/mpeg', name: name, ext: ext ? ext[1].toLowerCase() : '', ts: Date.now() }, gid + '::' + cardId);
@@ -244,6 +248,7 @@
         },
         auAll: function (gid) {
             return tx(AUDIO_DB, AUDIO_STORE, 'readonly', function (os) {
+                dlog('[assets] auAll read gid=' + gid);
                 var range = IDBKeyRange.bound(gid + '::', gid + '::\uffff');
                 var out = {};
                 var cursor = { _r: null };
@@ -256,6 +261,9 @@
                     c.continue();
                 };
                 return cursor;
+            }).then(function (res) {
+                dlog('[assets] auAll result gid=' + gid + ' count=' + Object.keys(res || {}).length);
+                return res;
             });
         },
         auDel: function (gid, cardId) {
@@ -362,6 +370,7 @@
             }
             return Promise.all(jobs).then(function (rs) {
                 var fail = rs.filter(function (r) { return r && r.ok === false; });
+                dlog('[assets] applySceneZipPlan gid=' + gid + ' add=' + plan.add.length + ' skip=' + plan.skip.length + ' fail=' + fail.length + ' warn=' + warnings.length + (fail.length ? ' ERR0=' + JSON.stringify(fail[0]) : ''));
                 return { ok: fail.length === 0, gid: gid, warnings: warnings,
                          added: rs.filter(function (r) { return r && r.ok; }).length,
                          skipped: plan.skip.length, failed: fail.length };

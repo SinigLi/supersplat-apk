@@ -315,6 +315,7 @@
     /* ================= zip 导出（scenes.json + scenes/<名>.<ext>） ================= */
     function exportSceneZip(gid) {
         window.ASSETS.sceneExportPlan(gid).then(function (plan) {
+            if (plan.ok) dlog('[assets-ui] sceneExportPlan group=' + plan.name + ' images=' + plan.images.length + ' orphan=' + plan.orphan);
             if (!plan.ok) { toast(plan.reason, true); return; }
             if (!plan.images.length) { toast('组内没有场景图可导出', true); return; }
             var entries = { 'scenes.json': new TextEncoder().encode(JSON.stringify(plan.json, null, 2)) };
@@ -360,8 +361,9 @@
             rd.onload = function () {
                 try {
                     window.fflate.unzip(new Uint8Array(rd.result), {}, function (err, unzipped) {
-                        if (err) { toast('解压失败', true); return; }
+                        if (err) { dlog('[assets-ui] scene zip import unzip ERR: ' + (err && err.message || err)); toast('解压失败', true); return; }
                         var keys = Object.keys(unzipped || {});
+                        dlog('[assets-ui] scene zip import unzip OK keys=' + keys.length + ' keys0-5=' + keys.slice(0, 5).join(','));
                         var jk = keys.filter(function (k) { return /(^|\/)scenes\.json$/i.test(k); })[0];
                         if (!jk) { toast('zip 里没有 scenes.json', true); return; }
                         var data;
@@ -376,6 +378,8 @@
                         });
                         var existing = targetGid ? window.ASSETS.get(targetGid) : window.ASSETS.findByName(data.name);
                         var plan = window.ASSETS.importSceneZipPlan(data, imgMap, existing || null);
+                        dlog('[assets-ui] import plan target=' + (plan.targetName || '') + ' newGroup=' + plan.newGroup + ' add=' + plan.add.length + ' skip=' + plan.skip.length);
+                        plan.skip.forEach(function (sk) { dlog('[assets-ui]   skip: ' + sk.name + ' <- ' + sk.reason); });
                         if (!plan.ok) { toast(plan.reason, true); return; }
                         /* 数守恒核对（TC-922）：skip + add === zip scenes 数 */
                         var zipCount = (data.scenes || []).length;
@@ -391,8 +395,11 @@
                         if (!window.confirm(msg + '。继续？')) return;
                         plan.targetGid = existing ? existing.id : '';
                         window.ASSETS.applySceneZipPlan(plan).then(function (r) {
+                            dlog('[assets-ui] apply result ok=' + r.ok + ' added=' + r.added + ' skipped=' + r.skipped + ' failed=' + r.failed + ' warn=' + (r.warnings || []).length);
                             if (!r.ok && !r.added) { toast('导入失败' + (r.failed ? '（' + r.failed + ' 条）' : ''), true); return; }
-                            var t = '已导入：补入 ' + r.added + '，跳过 ' + r.skipped;
+                            var t = r.added
+                                ? ('已导入：补入 ' + r.added + '，同名跳过 ' + r.skipped)
+                                : ('没有补入任何图：包内 ' + r.skipped + ' 张全部与组内同名跳过（若这不是预期，换个组名再导入）');
                             if (r.warnings && r.warnings.length) t += '；⚠ ' + r.warnings.join('；');
                             toast(t);
                             if (onDone) onDone();
