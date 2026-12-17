@@ -2410,6 +2410,10 @@ function hasMerge(seg) {
             btns[b].style.border = '';
         }
         if (btnMulti) btnMulti.style.display = '';
+        /* v138：v134 加 btnSceneP 时只写了音频隐藏、漏了视频恢复——
+         * 先进过音频工程（applyAudioStage 把它 display:none）再进视频工程，
+         * 点场景按钮从此永久消失（老板 20:55 实锤）。同款按钮成对修。 */
+        if (btnSceneP) btnSceneP.style.display = '';
         if (btnChar) btnChar.style.display = '';
     }
 
@@ -3078,6 +3082,25 @@ function hasMerge(seg) {
                     project: S.project, seg: tgt.seg, frame: tgt.frame, at: tgt.at,
                     kind: tgt.kind, existing: existing || null, cards: cards,
                     frameCanvas: frameCanvas,
+                    /* v138：清除打标回调——清当前帧的点级场景（角色/描述/遮罩由 img-ui 清，
+                     * char_ref 由确认后 entries=[] 走既有链路；分割点保留，老板 20:55 拍板） */
+                    onClear: function () {
+                        var f = effFps();
+                        var fr = L.frameAt(tgt.at, f);
+                        S.marks.marks.forEach(function (m) {
+                            if (m.seg !== tgt.seg) return;
+                            if (m.type === 'multiframe_ref' && m._sceneSel) {
+                                delete m._sceneSel[String(fr)];
+                                if (!Object.keys(m._sceneSel).length) delete m._sceneSel;
+                            }
+                            if (m.type === 'split' && m._sceneSel && L.frameAt(m.at, f) === fr) {
+                                delete m._sceneSel[String(fr)];
+                                if (!Object.keys(m._sceneSel).length) delete m._sceneSel;
+                            }
+                        });
+                        saveAll(false);
+                        dlog('tag: cleared point scenes seg=' + tgt.seg + ' frame=' + fr);
+                    },
                     onDone: function (entries) {
                         /* v55b：全部停用（0 角色）→ 移除该点位 char_ref（打点保留、角标消失） */
                         if (!entries.length) {

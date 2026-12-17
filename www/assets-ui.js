@@ -115,6 +115,92 @@
         if (dlgEl && dlgEl.parentNode) dlgEl.parentNode.removeChild(dlgEl);
         dlgEl = null;
     }
+
+    /* v138：真机 WebView 里 window.prompt/confirm 弹一次后会被系统静默抑制
+     * （老板 20:55 实锤：改图名第一次弹、之后再点永不弹）。
+     * 本模块所有输入/确认一律换成自绘弹层，不再依赖原生对话框。 */
+    function dlgPrompt(title, defaultValue) {
+        return new Promise(function (resolve) {
+            var mask = el('div', 'ast-sheet open');
+            mask.style.zIndex = '3500';   /* 盖在当前 sheet 之上 */
+            mask.style.background = 'rgba(0,0,0,.62)';
+            var card = el('div', 'ast-card');
+            card.style.maxHeight = 'none';
+            card.style.margin = '0 16px';
+            card.style.width = 'auto';
+            card.style.alignSelf = 'stretch';
+            card.style.borderRadius = '16px';
+            card.appendChild(el('div', 'ast-grab'));
+            var head = el('div', 'ast-head');
+            head.appendChild(el('div', 'ttl', title));
+            card.appendChild(head);
+            var body = el('div', 'ast-body');
+            body.style.padding = '14px 16px 4px';
+            var input = el('input');
+            input.style.cssText = 'width:100%;box-sizing:border-box;background:#182031;border:1px solid #2a3345;border-radius:9px;padding:11px 13px;color:#e6eef9;font-size:15px';
+            input.value = defaultValue != null ? String(defaultValue) : '';
+            body.appendChild(input);
+            card.appendChild(body);
+            var foot = el('div', 'ast-foot');
+            var okB = el('button', 'btn primary', '确定');
+            var noB = el('button', 'btn', '取消');
+            foot.appendChild(noB); foot.appendChild(okB);
+            card.appendChild(foot);
+            mask.appendChild(card);
+            document.body.appendChild(mask);
+            var done = false;
+            var finish = function (v) {
+                if (done) return; done = true;
+                mask.parentNode.removeChild(mask);
+                resolve(v);
+            };
+            okB.addEventListener('click', function () { finish(String(input.value || '')); });
+            noB.addEventListener('click', function () { finish(null); });
+            mask.addEventListener('click', function (e) { if (e.target === mask) finish(null); });
+            input.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') finish(String(input.value || ''));
+                if (e.key === 'Escape') finish(null);
+            });
+            setTimeout(function () { try { input.focus(); } catch (e0) { } }, 60);
+        });
+    }
+    function dlgConfirm(title, message, okText) {
+        return new Promise(function (resolve) {
+            var mask = el('div', 'ast-sheet open');
+            mask.style.zIndex = '3500';
+            mask.style.background = 'rgba(0,0,0,.62)';
+            var card = el('div', 'ast-card');
+            card.style.maxHeight = 'none';
+            card.style.margin = '0 16px';
+            card.style.width = 'auto';
+            card.style.alignSelf = 'stretch';
+            card.style.borderRadius = '16px';
+            card.appendChild(el('div', 'ast-grab'));
+            var head = el('div', 'ast-head');
+            head.appendChild(el('div', 'ttl', title));
+            card.appendChild(head);
+            var body = el('div', 'ast-body');
+            body.style.padding = '14px 16px 4px';
+            body.appendChild(el('div', 'ast-note', message || ''));
+            card.appendChild(body);
+            var foot = el('div', 'ast-foot');
+            var okB = el('button', 'btn danger', okText || '删除');
+            var noB = el('button', 'btn primary', '取消');
+            foot.appendChild(noB); foot.appendChild(okB);
+            card.appendChild(foot);
+            mask.appendChild(card);
+            document.body.appendChild(mask);
+            var done = false;
+            var finish = function (v) {
+                if (done) return; done = true;
+                mask.parentNode.removeChild(mask);
+                resolve(v);
+            };
+            okB.addEventListener('click', function () { finish(true); });
+            noB.addEventListener('click', function () { finish(false); });
+            mask.addEventListener('click', function (e) { if (e.target === mask) finish(false); });
+        });
+    }
     function sheet(title) {
         close();
         dlgEl = el('div', 'ast-sheet open');
@@ -171,12 +257,14 @@
         var foot = el('div', 'ast-foot');
         var newBtn = el('button', 'btn primary', '＋ 新建场景组');
         newBtn.addEventListener('click', function () {
-            var nm = window.prompt('新场景组名称：');
-            if (nm == null) return;
-            var r = window.ASSETS.create(nm);
-            if (!r.ok) { toast(r.reason, true); return; }
-            renderList();
-            toast('已创建「' + nm + '」');
+            dlgPrompt('新场景组名称', '').then(function (nm) {
+                if (nm == null) return;
+                nm = nm.trim();
+                var r = window.ASSETS.create(nm);
+                if (!r.ok) { toast(r.reason, true); return; }
+                renderList();
+                toast('已创建「' + nm + '」');
+            });
         });
         var impBtn = el('button', 'btn', '📥 导入 zip');
         impBtn.addEventListener('click', function () { importSceneZip(null, function () { renderList(); }); });
@@ -256,19 +344,22 @@
                 var nm = el('div', 'nm', it.name);
                 nm.title = '点击改名';
                 nm.addEventListener('click', function () {
-                    var nn = window.prompt('改图名（组内唯一，引用同步更新）：', it.name);
-                    if (nn == null) return;
-                    window.ASSETS.imgRename(gid, it.name, nn.trim()).then(function (r) {
-                        if (!r.ok) { toast(r.reason, true); return; }
-                        renderGrid();
-                        toast('已改名，已绑定工程下次打开时提示同步');
+                    dlgPrompt('改图名（组内唯一，引用同步更新）', it.name).then(function (nn) {
+                        if (nn == null) return;
+                        window.ASSETS.imgRename(gid, it.name, nn.trim()).then(function (r) {
+                            if (!r.ok) { toast(r.reason, true); return; }
+                            renderGrid();
+                            toast('已改名，已绑定工程下次打开时提示同步');
+                        });
                     });
                 });
                 bar.appendChild(nm);
                 var del = el('button', 'del', '删');
                 del.addEventListener('click', function () {
-                    if (!window.confirm('删除场景图「' + it.name + '」？（导出 zip 是唯一备份）')) return;
-                    window.ASSETS.imgDel(gid, it.name).then(function () { renderGrid(); });
+                    dlgConfirm('删除场景图', '删除场景图「' + it.name + '」？（导出 zip 是唯一备份）', '删除').then(function (yes) {
+                        if (!yes) return;
+                        window.ASSETS.imgDel(gid, it.name).then(function () { renderGrid(); });
+                    });
                 });
                 bar.appendChild(del);
                 cell.appendChild(bar);
@@ -334,10 +425,12 @@
         zipIn.addEventListener('click', function () { importSceneZip(gid, function () { renderGrid(); }); });
         var delB = el('button', 'btn danger', '🗑 删除组');
         delB.addEventListener('click', function () {
-            if (!window.confirm('删除场景组「' + g.name + '」？组内全部场景图与音频记录一并清除（导出 zip 是唯一备份）。')) return;
-            window.ASSETS.remove(gid).then(function () {
-                close();
-                toast('已删除组');
+            dlgConfirm('删除场景组', '删除场景组「' + g.name + '」？组内全部场景图与音频记录一并清除（导出 zip 是唯一备份）。', '删除').then(function (yes) {
+                if (!yes) return;
+                window.ASSETS.remove(gid).then(function () {
+                    close();
+                    toast('已删除组');
+                });
             });
         });
         foot.appendChild(impB);
@@ -427,17 +520,19 @@
                             ? ('新建组「' + plan.targetName + '」，补入 ' + plan.add.length + ' 张')
                             : ('并入组「' + plan.targetName + '」：补入 ' + plan.add.length +
                                '，同名跳过 ' + plan.skip.length);
-                        if (!window.confirm(msg + '。继续？')) return;
-                        plan.targetGid = existing ? existing.id : '';
-                        window.ASSETS.applySceneZipPlan(plan).then(function (r) {
-                            dlog('[assets-ui] apply result ok=' + r.ok + ' added=' + r.added + ' skipped=' + r.skipped + ' failed=' + r.failed + ' warn=' + (r.warnings || []).length);
-                            if (!r.ok && !r.added) { toast('导入失败' + (r.failed ? '（' + r.failed + ' 条）' : ''), true); return; }
-                            var t = r.added
-                                ? ('已导入：补入 ' + r.added + '，同名跳过 ' + r.skipped)
-                                : ('没有补入任何图：包内 ' + r.skipped + ' 张全部与组内同名跳过（若这不是预期，换个组名再导入）');
-                            if (r.warnings && r.warnings.length) t += '；⚠ ' + r.warnings.join('；');
-                            toast(t);
-                            if (onDone) onDone();
+                        dlgConfirm('导入场景包', msg + '。', '导入').then(function (yes) {
+                            if (!yes) return;
+                            plan.targetGid = existing ? existing.id : '';
+                            window.ASSETS.applySceneZipPlan(plan).then(function (r) {
+                                dlog('[assets-ui] apply result ok=' + r.ok + ' added=' + r.added + ' skipped=' + r.skipped + ' failed=' + r.failed + ' warn=' + (r.warnings || []).length);
+                                if (!r.ok && !r.added) { toast('导入失败' + (r.failed ? '（' + r.failed + ' 条）' : ''), true); return; }
+                                var t = r.added
+                                    ? ('已导入：补入 ' + r.added + '，同名跳过 ' + r.skipped)
+                                    : ('没有补入任何图：包内 ' + r.skipped + ' 张全部与组内同名跳过（若这不是预期，换个组名再导入）');
+                                if (r.warnings && r.warnings.length) t += '；⚠ ' + r.warnings.join('；');
+                                toast(t);
+                                if (onDone) onDone();
+                            });
                         });
                     });
                 } catch (e) { toast('读取失败：' + (e && e.message || e), true); }
@@ -450,7 +545,9 @@
     /* ================= 打标工程场景选择器（F-08/F-10 挂点） ================= */
     function groupOptions() {
         if (!window.ASSETS) return [];
-        return window.ASSETS.list().map(function (g) { return { id: g.id, name: g.name }; });
+        /* v138：把 items 一并带出——pickGroup 渲染读 g.items.length 显示「场景图 N 张」，
+         * 之前只给 id+name，所有组永远显示 0 张（老板 20:55 实锤「场景图0张」）。 */
+        return window.ASSETS.list().map(function (g) { return { id: g.id, name: g.name, items: g.items || [] }; });
     }
     function sceneOptions(gid) {
         var g = window.ASSETS && window.ASSETS.get(gid);

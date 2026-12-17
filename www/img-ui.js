@@ -1704,6 +1704,27 @@
         gNo.appendChild(el('span', null, '取消'));
         gNo.addEventListener('click', function () { finishTag(false); });
         okBar.appendChild(gNo);
+        /* v138：清除当前帧打标（老板 20:55 定稿：保留分割点，只清角色/场景/描述/遮罩）。
+         * 确认后层清空、草稿删除；用户再点「确认」→ entries=[] → av-ui 侧 onDone([])
+         * 走既有「全部停用→移除 char_ref」链路；点级场景由 av-ui 传入的 onClear 同步清。 */
+        var gClr = el('div', 'img-grp');
+        gClr.appendChild(el('span', 'ico', '🧹'));
+        gClr.appendChild(el('span', null, '清除打标'));
+        gClr.addEventListener('click', function () {
+            if (!window.confirm('清除当前帧的全部打标（角色/描述/遮罩/场景）？分割点保留。清除后点「确认」退出生效。')) return;
+            try {
+                localStorage.removeItem(tagMaskKey());
+                localStorage.removeItem('av-' + tm.project + '-tagmask-' + tm.seg + '_' + tm.frame);
+                dlog('tag: clear-all key=' + tagMaskKey() + ' + seg_frame fallback');
+            } catch (e0) { }
+            S.state = { schema: 'moyutai.imgmask.v2', layers: [], activeId: null };
+            S.done = []; S.redo = [];
+            redrawMask();
+            updateUndoState();
+            if (tm.onClear) { try { tm.onClear(); } catch (eC) { dlog('tag: onClear ERR ' + (eC && eC.message || eC)); } }
+            toast('已清除当前帧打标（分割点保留）——点「确认」退出生效');
+        });
+        okBar.appendChild(gClr);
         page.appendChild(okBar);
         okBar.classList.add('open');
         /* 位置：左上角安全区内 */
@@ -1951,7 +1972,7 @@
             S.tagMode = {
                 project: ctx.project, seg: ctx.seg, frame: ctx.frame, at: ctx.at, kind: ctx.kind,
                 existing: ctx.existing || null, cards: ctx.cards,
-                onDone: ctx.onDone, onCancel: ctx.onCancel,
+                onDone: ctx.onDone, onCancel: ctx.onCancel, onClear: ctx.onClear || null,
                 enabled: (ctx.existing && ctx.existing.chars || []).map(function (c) { return c.cardId; }),
                 orig: {}, dest: {}
             };
