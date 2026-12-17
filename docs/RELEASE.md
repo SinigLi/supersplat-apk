@@ -204,3 +204,15 @@ Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
 - **派生视图必须从事实源回写**——v55/v55b 连环返工（2026-11-09~10）：角色下拉是 activeId 的派生视图，却在恢复段和收尾段各自写一遍，收尾「默认激活」无条件覆盖恢复结果。修法：单一事实源（activeId），任何切层路径统一经 `switchTagLayer` 回写下拉；初始化顺序里"默认值"只允许在"无既有状态"时生效。
 - **半透明不要画在 primitive 上**——v49b 事故：预览蒙版每笔 `rgba(...,0.82)` `source-over` 叠加，同一处涂 2 遍变 96.8%、3 遍 99.4%，被当成「厚度控制」。层内叠加 + 层统一半透明的场景，透明度放层上（CSS `opacity`），primitive 一律 `alpha=1`。
 - **`height` 与 `padding` 相加**——`box-sizing` 默认 `content-box`，动态设 `height:52+inset` 再加 `padding-top:inset` 会得到 `52+2×inset`。凡是要「内边距从高度里吃」的容器，样式里必须写 `border-box`。
+
+## 原型发布（GitHub Pages，2026-12-17 固化）
+
+交互原型（HTML demo）发布到 GitHub Pages 给老板手机点验，是每个大需求的固定环节：
+
+1. 原型文件放 prototype/<名称>-proto.html（单文件、无外部依赖、内存数据不持久化）
+2. 发布路径（按可用性依次降级）：
+   - 首选 git push origin main（SSH 443 备用通道已配：git push git@github.com:SinigLi/supersplat-apk.git HEAD:refs/heads/main，~/.ssh/config 已指 ssh.github.com:443）
+   - https 直推被重置/超时时走 REST 管道：ullstack_workspace/temp/push-repath.cjs（在 apk 仓库根跑；本地基准树等价远端时设 BASE_SHA，注意 PowerShell 会弄坏 ^{tree} 语法，树等价校验用 .cjs 文件跑）
+   - 注意：远端 main 由 REST 管道提交（本地链与其分叉），普通 git push 会报非快进——这不是网络问题，优先核对树等价后走 REST 管道
+3. 发布后验证 https://sinigli.github.io/supersplat-apk/prototype/<文件名> 返回 200（HEAD 请求必须带 User-Agent 头），再发链接给老板
+4. Pages 从 master/main 根目录发布（根目录模式），prototype/ 下的 html 直接以 /prototype/<文件名> 访问

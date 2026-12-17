@@ -43,7 +43,7 @@
     /* ===================== DOM ===================== */
 
     var page, listEl, emptyEl, barEl, toastEl, crumbEl, gbarEl, cancelBtn, gateBadge;
-    var cgBtn, marksBtn; /* v101b MYT-0007：顶栏卡组/导出钮（showEditorPage 按 mode 显隐） */
+    var cgBtn, marksBtn, sceneBtn; /* v101b MYT-0007：顶栏卡组/导出钮；v134 MYT-0012 场景组钮（showEditorPage 按 mode 显隐） */
 
     function el(tag, cls, text) {
         var e = document.createElement(tag);
@@ -77,16 +77,17 @@
                 }
             } catch (e) { }
         }
-        var ccBtn = el('button', 'pj-new pj-ext-btn', '🎭 角色卡');
+        /* v134 MYT-0012 F-06：主页按钮改「资产库」，角色卡移入资产库（原功能不回归） */
+        var ccBtn = el('button', 'pj-new pj-ext-btn', '📦 资产库');
         ccBtn.addEventListener('click', function () {
             try {
-                dlog('🎭 角色卡 clicked: __cardgroups=' + typeof window.__cardgroups);
-                if (!window.__cardgroups) { dlog('🎭 ABORT: module undefined'); return; }
-                window.__cardgroups.open();
-                dlog('🎭 open() returned');
+                dlog('📦 资产库 clicked: ASSETS_UI=' + typeof window.ASSETS_UI);
+                if (!window.ASSETS_UI || !window.ASSETS_UI.open) { dlog('📦 ABORT: module undefined'); return; }
+                window.ASSETS_UI.open();
+                dlog('📦 open() returned');
             } catch (e) {
-                dlog('🎭 CLICK ERROR: ' + (e && e.message || e));
-                try { toast('角色卡打开失败：' + e.message); } catch (e2) { }
+                dlog('📦 CLICK ERROR: ' + (e && e.message || e));
+                try { toast('资产库打开失败：' + e.message); } catch (e2) { }
             }
         });
         head.appendChild(ccBtn);
@@ -147,6 +148,9 @@
         /* v101b MYT-0007：卡组按钮进顶栏（老板 21:20 裁定 1：保存/返回那组） */
         cgBtn = el('button', 'pj-bar-btn', '🎭 选择卡组');
         cgBtn.addEventListener('click', function () { openGroupPickerBar(); });
+        /* v134 MYT-0012 F-08：3D 工程绑定场景资产组（存 moyutai-scene-sg-<工程>，marks 导出同批带出） */
+        sceneBtn = el('button', 'pj-bar-btn', '🏞 选择场景组');
+        sceneBtn.addEventListener('click', function () { openScenePickerBar(); });
         /* v101 MYT-0007：3D 场景 marks 导出（卡组绑定后一键出遮罩包） */
         marksBtn = el('button', 'pj-bar-btn', '⬇ 导出标记成果');
         marksBtn.addEventListener('click', function () { onExportMarksClick(); });
@@ -156,6 +160,7 @@
         barEl.appendChild(saveBtn);
         barEl.appendChild(backBtn);
         barEl.appendChild(cgBtn);
+        barEl.appendChild(sceneBtn);
         barEl.appendChild(marksBtn);
         document.body.appendChild(barEl);
         // 条子建好后补两帧再量一次：字体/安全区会改变它的高度
@@ -369,6 +374,7 @@
         var isModel = projectModeOf(currentProject) === 'model';
         if (cgBtn) cgBtn.style.display = isModel ? '' : 'none';
         if (marksBtn) marksBtn.style.display = isModel ? '' : 'none';
+        if (sceneBtn) sceneBtn.style.display = isModel ? '' : 'none';   /* v134 MYT-0012：场景组钮同卡组钮，仅 3D 工程 */
         syncEditorBar();
     }
 
@@ -1325,6 +1331,20 @@
         }
 
         var marks = { version: 1, mode: 'scene', project: currentProject, exportedAt: new Date().toISOString() };
+        /* v134 MYT-0012 R1：3D 两层场景导出（机位级 marks[].scene 未设不写；
+         * 工程级默认 → 顶层 scene_group + scene，存在才写）。
+         * 绑定存 localStorage 'moyutai-scene-sg-<工程>'（组id）+ '-def'（默认图名）。 */
+        try {
+            var _sgId = localStorage.getItem('moyutai-scene-sg-' + currentProject);
+            if (_sgId && window.ASSETS) {
+                var _sgName = window.ASSETS.nameOf(_sgId);
+                if (_sgName) {
+                    marks.scene_group = _sgName;
+                    var _defImg = localStorage.getItem('moyutai-scene-sg-' + currentProject + '-def');
+                    if (_defImg) marks.scene = _defImg;
+                }
+            }
+        } catch (eSg) { /* 绑定读取失败不阻塞导出 */ }
         var marksArr = [], chars = [];
         var pngByPath = {};
         var charFiles = {}; /* v112：角色图 bytes，cEntry 段直接填充 */
@@ -1431,6 +1451,21 @@
             Object.keys(charFiles).forEach(function (p) { entries[p] = charFiles[p]; });
             SLOG('角色图打包 ' + Object.keys(charFiles).length + ' 个文件');
             Object.keys(pngByPath).forEach(function (p) { entries[p] = pngByPath[p]; });
+            /* v134 MYT-0012 F-09：绑定场景组一并打包（scenes.json + scenes/<名>.<ext>）。
+             * 读不到/没绑定不打包（与 marks.json 顶层 scene_group 缺失一致，TC-917 兼容）。 */
+            try {
+                var sgId = localStorage.getItem('moyutai-scene-sg-' + currentProject);
+                if (sgId && window.ASSETS && window.ASSETS.sceneExportPlan) {
+                    var splan = await window.ASSETS.sceneExportPlan(sgId);
+                    if (splan.ok && splan.images.length) {
+                        entries['scenes.json'] = new TextEncoder().encode(JSON.stringify(splan.json, null, 2));
+                        splan.images.forEach(function (im) {
+                            entries['scenes/' + im.name + '.' + im.ext] = im.u8;
+                        });
+                        SLOG('场景包打包 ' + splan.images.length + ' 张（组「' + splan.name + '」）');
+                    }
+                }
+            } catch (eSc) { SLOG('场景打包失败（不阻塞）：' + (eSc && eSc.message || eSc)); }
             bytes = window.fflate.zipSync(entries, { level: 6 });
         } else {
             bytes = new TextEncoder().encode(text);
@@ -1439,6 +1474,18 @@
     }
 
     window.__sceneMarksExport = { run: sceneExportMarks };
+    /* v134 MYT-0012 F-08：3D 工程选场景组——存 moyutai-scene-sg-<工程>（组id）+ -def（默认图名），
+     * marks 导出（scene_group/scene 顶层）与场景包打包（F-09）同源读取。 */
+    function openScenePickerBar() {
+        if (!currentProject) { toast('先打开一个 3D 工程'); return; }
+        if (!window.ASSETS_UI) { toast('资产库模块未加载'); return; }
+        window.ASSETS_UI.pickGroup().then(function (r) {
+            if (!r) return;
+            localStorage.setItem('moyutai-scene-sg-' + currentProject, r.id);
+            localStorage.removeItem('moyutai-scene-sg-' + currentProject + '-def');   /* 换组后默认图失效 */
+            toast('已绑场景组「' + r.name + '」。可在资产库里设工程默认图（TC-930 反向：清空即删键不留痕）');
+        });
+    }
     /* v101b：顶栏「选择卡组」——复用 cgm-sheet 全局卡组选择器（与导演台/音频同源），
      * 选定写 moyutai-scene-cg-<工程>，工程持久化链路已通（saveProject 并入 sceneCharGroupRef） */
     function openGroupPickerBar() {

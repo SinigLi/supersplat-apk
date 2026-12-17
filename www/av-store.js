@@ -432,6 +432,22 @@
          *       与某 split/multiframe point 帧相同 → 挂该 point.chars；
          *       其余帧（无对应 point）→ 也挂 target.chars 但带 at_frame 字段。
          * mask 路径由 UI 层在导出前解析成相对路径后写入 entry.mask。 */
+/* v134 MYT-0012 F-10：场景导出——UI 内部态（node._sceneSel / point._sceneSel）→ 正式字段。
+ * 段级：node._sceneSel → node.scene；点级：point._sceneSel → point.scene。
+ * 未设不写；写完清内部键（TC-930 反向纪律：清空即删字段不留痕）。
+ * merge_prev 段（视频）首帧语义不变，段级场景照写（覆盖链：点 > 段 > 工程 > 无）。 */
+order.forEach(function (node) {
+    if (node._sceneSel != null) {
+        if (node._sceneSel) node.scene = node._sceneSel;
+        delete node._sceneSel;
+    }
+    (node.points || []).forEach(function (pt) {
+        if (pt._sceneSel != null) {
+            if (pt._sceneSel) pt.scene = pt._sceneSel;
+            delete pt._sceneSel;
+        }
+    });
+});
         order.forEach(function (node) {
             if (!node._charRefs || !node._charRefs.length) { delete node._charRefs; return; }
             var refs = node._charRefs; delete node._charRefs;
@@ -494,6 +510,14 @@
         };
         /* v96：目标语言（老板 2026-12-04）。音频工程且设置了才写，不编造默认值。 */
         if (meta.mode === 'audio' && meta.target_lang) outDoc.target_language = meta.target_lang;
+        /* v134 MYT-0012 R1：场景三层导出（未设不写，同 merge_prev 纪律）。
+         * 顶层 scene_group = 绑定的场景组名；顶层 scene = 工程默认图名。
+         * 段级/点级 scene 由打标链路写进 node/point（见 mountChars 后的 sceneMount）。 */
+        if (meta.sceneGroupRef && window.ASSETS) {
+            var sgName = window.ASSETS.nameOf(meta.sceneGroupRef);
+            if (sgName) outDoc.scene_group = sgName;
+            if (meta.sceneDefault) outDoc.scene = meta.sceneDefault;
+        }
         /* v122 老板 12-11 ：视频工程导出设置（分段帧数/分辨率/画面比例），随 marks.json 交给 PC 端消费。
          * v131 老板 12-12 ：无条件导出——之前「非 follow 才写」导致 settings 整块缺席，
          * PC 无法区分「没设置」和「故意跟随」；且 exportSettings 缺失时用 exportCfg() 默认值兜底

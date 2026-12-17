@@ -1362,6 +1362,40 @@ function hasMerge(seg) {
         secLang.appendChild(langSel);
         body.appendChild(secLang);
 
+        /* v134 MYT-0012 F-10：段级场景（seg 级，不随区间切）。
+         * 存 marks 节点内部态 _sceneSel（段字符串）；导出时 av-store 写 node.scene（帧0）
+         * 或点级（后续批次接点级 UI）。未设不写；清除 = 删字段（TC-930 反向）。 */
+        var secScene = el('div', 'avs-sec');
+        secScene.appendChild(el('div', 'avs-lab', '🏞 场景（本段）'));
+        var sceneSel = document.createElement('select');
+        sceneSel.style.cssText = langSel.style.cssText;
+        var oS0 = document.createElement('option');
+        oS0.value = ''; oS0.textContent = '— 未单独设置（用工程默认）—';
+        sceneSel.appendChild(oS0);
+        var sceneOpts = (function () {
+            if (!window.ASSETS || !S.meta.sceneGroupRef) return [];
+            return window.ASSETS.sceneOptions ? window.ASSETS.sceneOptions(S.meta.sceneGroupRef) : [];
+        })();
+        sceneOpts.forEach(function (nm) {
+            var oS = document.createElement('option');
+            oS.value = nm; oS.textContent = nm;
+            sceneSel.appendChild(oS);
+        });
+        var segNode = (function () {
+            var hits = (S.marks.marks || []).filter(function (x) { return x.target === seg; });
+            if (hits.length) return hits[0];
+            return L.upsertSegCharRef(S.marks, seg, [], { start_seconds: ax.start_seconds, duration: dur });
+        })();
+        sceneSel.value = segNode._sceneSel || '';
+        sceneSel.addEventListener('change', function () {
+            var v = sceneSel.value;
+            if (v) segNode._sceneSel = v; else delete segNode._sceneSel;
+            saveAll(false);
+            toast(v ? ('段场景：' + v) : '已恢复工程默认');
+        });
+        secScene.appendChild(sceneSel);
+        body.appendChild(secScene);
+
         /* ---- 区间选择 ---- */
         var secA = el('div', 'avs-sec');
         var labA = el('div', 'avs-lab', ranges.length > 1
@@ -2243,6 +2277,52 @@ function hasMerge(seg) {
         });
         r3.appendChild(selAsp);
         dlg.appendChild(r3);
+
+        /* v134 MYT-0012 F-08/F-10：场景绑定（工程级默认 + 段/点级在打标面板）。
+         * meta.sceneGroupRef / meta.sceneDefault；未设不写 meta 字段。 */
+        var rScene = row('场景绑定（资产库·场景资产管理）');
+        var sceneTxt = el('div', 'av-cfg-lab');
+        var sceneBindTxt = (S.meta.sceneGroupRef
+            ? ('已绑组「' + (window.ASSETS && window.ASSETS.nameOf ? (window.ASSETS.nameOf(S.meta.sceneGroupRef) || S.meta.sceneGroupRef) : S.meta.sceneGroupRef) + '」' +
+               (S.meta.sceneDefault ? '，默认图「' + S.meta.sceneDefault + '」' : '（未设默认图，逐段/逐点选）'))
+            : '未绑定');
+        sceneTxt.textContent = sceneBindTxt;
+        sceneTxt.style.color = '#9d8fff';
+        rScene.appendChild(sceneTxt);
+        dlg.appendChild(rScene);
+        var rSceneBtns = row('');
+        var bindB = el('button', 'av-cfg-ok', '选择场景组');
+        bindB.addEventListener('click', function () {
+            if (!window.ASSETS_UI) { toast('资产库模块未加载', true); return; }
+            window.ASSETS_UI.pickGroup().then(function (r) {
+                if (!r) return;
+                S.meta.sceneGroupRef = r.id;
+                S.meta.sceneDefault = null;   /* 换绑组后默认图失效（TC 用例：换绑组下拉刷新） */
+                sceneTxt.textContent = '已绑组「' + r.name + '」（未设默认图，逐段/逐点选）';
+                saveAll(false);
+            });
+        });
+        var defB = el('button', 'av-cfg-ok', '设工程默认图');
+        defB.addEventListener('click', function () {
+            if (!S.meta.sceneGroupRef) { toast('先绑定场景组', true); return; }
+            if (!window.ASSETS_UI) { toast('资产库模块未加载', true); return; }
+            window.ASSETS_UI.pickScene({ groupId: S.meta.sceneGroupRef, current: S.meta.sceneDefault }).then(function (r) {
+                if (!r) return;
+                S.meta.sceneDefault = r.name;
+                sceneTxt.textContent = '已绑组，默认图「' + r.name + '」';
+                saveAll(false);
+            });
+        });
+        var clrDefB = el('button', 'av-cfg-cancel', '清除默认图');
+        clrDefB.addEventListener('click', function () {
+            /* TC-930 反向：清干净不留痕迹（meta 字段直接删除，不写 null） */
+            delete S.meta.sceneDefault;
+            sceneTxt.textContent = '已绑组（未设默认图，逐段/逐点选）';
+            saveAll(false);
+            toast('已清除工程默认图');
+        });
+        rSceneBtns.appendChild(bindB); rSceneBtns.appendChild(defB); rSceneBtns.appendChild(clrDefB);
+        dlg.appendChild(rSceneBtns);
 
         dlg.appendChild(el('div', 'av-cfg-note', '\u8BF4\u660E\uFF1A\u8FD9\u4E9B\u503C\u968F\u5BFC\u51FA\u7684 marks.json \u4EA4\u7ED9 PC \u7AEF\uFF0C\u7531\u66FF\u6362\u811A\u672C\u81EA\u884C\u6D88\u8D39\u3002'));
 

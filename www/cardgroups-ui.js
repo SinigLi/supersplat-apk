@@ -288,7 +288,14 @@
             });
             wrap.appendChild(cam);
             head.appendChild(wrap);
-            head.appendChild(el('div', 'ch-name', c.name));
+            /* v134 MYT-0012 F-01：点名进属性面板（改名/音频绑定/试听） */
+            var nmEl = el('div', 'ch-name', c.name);
+            nmEl.title = '点击编辑属性（名称/音频）';
+            nmEl.style.cursor = 'pointer';
+            nmEl.addEventListener('click', function () {
+                openCardProps(id, data, c.id, function () { renderCards(sh, id, data); });
+            });
+            head.appendChild(nmEl);
             if (c.tag) head.appendChild(el('span', 'ch-tag', c.tag));
             var del = el('button', 'ch-del', '删除');
             del.addEventListener('click', function () {
@@ -538,6 +545,35 @@
             ' inlineFull=' + plan.json.cards.filter(function (c) { return !!c.imgFull; }).length +
             ' images=' + plan.images.length);
         var entries = { 'charcards.json': jsonU8 };
+        /* v134 MYT-0012 F-04：组内绑了音频的卡 → audio/<角色名>.<ext> 进包。
+         * 音频字节在 IndexedDB（ASSETS.auAll），按 cardId 取；无音频的卡不产生条目。
+         * 音频读取异步 → 读完（或失败降级）再进 doExportEntry 打包。 */
+        var goExport = function () { doExportEntry(data, nm, jsonU8, plan, entries); };
+        if (window.ASSETS && window.ASSETS.auAll) {
+            window.ASSETS.auAll(id).then(function (aus) {
+                var keys = Object.keys(aus || {});
+                var byId = {};
+                (data.cards || []).forEach(function (c) { byId[c.id] = c; });
+                keys.forEach(function (cid) {
+                    var cd = byId[cid];
+                    var rec = aus[cid];
+                    if (!cd || !rec || !rec.bytes) return;
+                    var ext = rec.ext || (/\.(mp3|wav)$/i.exec(rec.name || '') || [])[1] || 'mp3';
+                    entries['audio/' + safeFileName(cd.name) + '.' + ext] = new Uint8Array(rec.bytes);
+                });
+                dlog('export: audio entries=' + Object.keys(entries).filter(function (k) { return k.indexOf('audio/') === 0; }).length);
+                goExport();
+            }).catch(function (e) {
+                dlog('export: audio read ERR ' + (e && e.message || e));
+                toast('音频读取失败，本次导出不含音频', true);
+                goExport();
+            });
+        } else {
+            goExport();
+        }
+    }
+    /* v134 MYT-0012 F-04：打包入口（音频条目已在 entries 里由 exportGroupInner 塞入） */
+    function doExportEntry(data, nm, jsonU8, plan, entries) {
         var done = function () {
             if (window.Prog) window.Prog.set(0.95, '打包 zip…');
             window.fflate.zip(entries, function (err, zipped) {
@@ -624,15 +660,20 @@
                             var data = JSON.parse(new TextDecoder().decode(unzipped[jk]));
                             /* 头像 + 原图都入表；同时放带前缀键和纯文件名键 */
                             var imgMap = {};
+                            var audioMap = {};   /* v134 F-05：audio/<角色名>.<ext> 对号入座 */
                             keys.forEach(function (k) {
+                                if (/^audio\//i.test(k) && !/\/$/.test(k)) {
+                                    audioMap[k.replace(/^audio\//i, '')] = unzipped[k];
+                                    return;
+                                }
                                 if (!/^chars(_full)?\//i.test(k)) return;
                                 var du = u8ToDataUrl(unzipped[k]);
                                 imgMap[k] = du;                                   /* chars/GPT.jpg */
                                 imgMap[k.replace(/^chars(_full)?\//i, '')] = du;  /* GPT.jpg */
                             });
-                            dlog('import: cards=' + ((data.cards || []).length) + ' imgs=' + Object.keys(imgMap).length);
+                            dlog('import: cards=' + ((data.cards || []).length) + ' imgs=' + Object.keys(imgMap).length + ' audios=' + Object.keys(audioMap).length);
                             if (window.Prog) window.Prog.set(0.75, '\u5199\u5165\u5361\u7ec4\u2026');
-                            Promise.resolve(applyImport(data, imgMap, groupId, parentSheet)).then(function () {
+                            Promise.resolve(applyImport(data, imgMap, groupId, parentSheet, audioMap)).then(function () {
                                 if (window.Prog) window.Prog.done('\u5df2\u5bfc\u5165 ' + ((data.cards || []).length) + ' \u4e2a\u89d2\u8272');
                             });
                         });
@@ -720,7 +761,7 @@
         });
     }
 
-    function applyImport(data, imgMap, groupId, parentSheet) {
+    function applyImport(data, imgMap, groupId, parentSheet, audioMap) {
         /* 目标：有 groupId（组内导入）→ 覆写该组；无 → 新建卡组 */
         var v2 = window.CC.importFromParts(data, imgMap);
         var missing = (v2.cards || []).filter(function (c) { return !c.img; }).length;
@@ -739,12 +780,165 @@
                 toast('已导入为新卡组');
             }
             window.CCG.saveData(gid, v2);
+            /* v134 MYT-0012 F-05：音频认回——audio/<角色名>.<ext> 按名对号入座。
+             * 同名音频替换（R8）；组内无同名角色则报数不静默。 */
+            var auNames = Object.keys(audioMap || {});
+            if (auNames.length && window.ASSETS) {
+                var unmatched = [];
+                var matched = 0;
+                var jobs = auNames.map(function (an) {
+                    var nm = String(an).replace(/\.[^.]+$/, '');
+                    var card = (v2.cards || []).filter(function (x) { return x.name === nm; })[0];
+                    if (!card) { unmatched.push(an); return Promise.resolve(); }
+                    var mime = /\.wav$/i.test(an) ? 'audio/wav' : 'audio/mpeg';
+                    return window.ASSETS.auPut(gid, card.id, audioMap[an], mime, an).then(function () {
+                        var cc = (v2.cards || []).filter(function (x) { return x.id === card.id; })[0];
+                        if (cc) cc.audioFile = an;
+                        matched++;
+                    });
+                });
+                return Promise.all(jobs).then(function () {
+                    window.CCG.saveData(gid, v2);
+                    if (matched) dlog('import: audio matched=' + matched);
+                    if (unmatched.length) toast('音频 ' + unmatched.length + ' 个没认回（组内无同名角色）：' + unmatched.slice(0, 3).join('、') + (unmatched.length > 3 ? ' 等' : ''), true);
+                    if (parentSheet) renderCards(parentSheet, gid, window.CCG.get(gid));
+                    renderList();
+                });
+            }
             if (parentSheet) renderCards(parentSheet, gid, window.CCG.get(gid));
             renderList();
         });
     }
 
-    window.__cardgroups = { open: open };
+    /* ============================================================
+     * v134 MYT-0012 F-01~F-03：角色卡属性面板（音频绑定+试听）
+     * 点卡名弹出：名称输入（改名即时保存）、音频选择（限 mp3/wav，
+     * 字节进 IndexedDB moyutai-cg-audio，卡数据只存 audioFile 文件名）、
+     * 文件名显示、播放/停止按钮。
+     * ============================================================ */
+    var astAudio = null;   /* 复用的试听 <audio>（全局唯一，切卡即停） */
+    function openCardProps(gid, data, cardId, onSaved) {
+        if (!window.ASSETS) { toast('资产库模块未加载', true); return; }
+        var c = (data.cards || []).filter(function (x) { return x.id === cardId; })[0];
+        if (!c) return;
+        var dlg = el('div', 'cgm-sheet open');
+        dlg.innerHTML =
+            '<div class="cgm-mask"></div>' +
+            '<div class="cgm-card">' +
+            '<div class="cgm-grab"></div>' +
+            '<div class="cgm-head"><div class="ttl">⚙️ 属性 — ' + c.name.replace(/[<>&]/g, '') + '</div>' +
+            '<button class="cgm-x" data-astx>✕</button></div>' +
+            '<div class="cgm-body"><div id="astProp"></div></div>' +
+            '<div class="cgm-foot"><button class="btn primary" data-astok>完成</button></div>' +
+            '</div>';
+        document.body.appendChild(dlg);
+        var body = dlg.querySelector('#astProp');
+        var closeProps = function () {
+            stopAudio();
+            window.CCG.saveData(gid, data);
+            dlg.parentNode.removeChild(dlg);
+            if (onSaved) onSaved();
+        };
+        dlg.querySelector('[data-astx]').addEventListener('click', closeProps);
+        dlg.querySelector('.cgm-mask').addEventListener('click', closeProps);
+        dlg.querySelector('[data-astok]').addEventListener('click', closeProps);
+
+        function stopAudio() {
+            if (astAudio) { try { astAudio.pause(); } catch (e) { } astAudio = null; }
+        }
+
+        /* 名称行 */
+        var prop = body;
+        var lab1 = el('div', 'wd-name', '名称');
+        prop.appendChild(lab1);
+        var row1 = el('div', 'cgm-row');
+        var nameIn = el('input'); nameIn.value = c.name;
+        var renB = el('button', '', '改名');
+        renB.addEventListener('click', function () {
+            var nm = String(nameIn.value || '').trim();
+            if (!nm) { toast('名称不能为空', true); return; }
+            var dup = (data.cards || []).some(function (x) { return x.id !== cardId && x.name === nm; });
+            if (dup) { toast('组内同名角色已存在', true); return; }
+            if (window.CC.renameCard) window.CC.renameCard(data, cardId, nm);
+            else { c.name = nm; }
+            window.CCG.saveData(gid, data);
+            dlg.querySelector('.ttl').textContent = '⚙️ 属性 — ' + nm;
+            toast('已改名');
+        });
+        row1.appendChild(nameIn); row1.appendChild(renB);
+        prop.appendChild(row1);
+
+        /* 音频行（F-02） */
+        prop.appendChild(el('div', 'wd-name', '绑定音频'));
+        var auRow = el('div', 'cgm-row');
+        var auName = el('input');
+        auName.readOnly = true;
+        auName.value = c.audioFile || '';
+        auName.placeholder = '未绑定（选 mp3 或 wav）';
+        var pickB = el('button', '', '选择音频');
+        pickB.addEventListener('click', function () {
+            var inp = document.createElement('input');
+            inp.type = 'file'; inp.accept = '.mp3,.wav,audio/mpeg,audio/wav';
+            inp.addEventListener('change', function () {
+                var f = inp.files && inp.files[0];
+                if (!f) return;
+                if (!/\.(mp3|wav)$/i.test(f.name)) { toast('只支持 mp3 / wav', true); return; }
+                if (f.size > 30 * 1048576) { toast('音频超过 30MB，请先压缩', true); return; }
+                var rd = new FileReader();
+                rd.onload = function () {
+                    stopAudio();
+                    window.ASSETS.auPut(gid, cardId, rd.result, f.type, f.name).then(function () {
+                        c.audioFile = f.name;
+                        window.CCG.saveData(gid, data);
+                        auName.value = f.name;
+                        playB.disabled = false;
+                        toast('已绑定 ' + f.name);
+                    }, function (e) { toast('音频写入失败：' + (e && e.message || e), true); });
+                };
+                rd.readAsArrayBuffer(f);
+            });
+            inp.click();
+        });
+        var clrB = el('button', '', '解除');
+        clrB.addEventListener('click', function () {
+            stopAudio();
+            window.ASSETS.auDel(gid, cardId).then(function () {
+                delete c.audioFile;
+                window.CCG.saveData(gid, data);
+                auName.value = '';
+                playB.disabled = true;
+                toast('已解除绑定');
+            });
+        });
+        auRow.appendChild(auName); auRow.appendChild(pickB); auRow.appendChild(clrB);
+        prop.appendChild(auRow);
+
+        /* 试听行（F-03） */
+        var playRow = el('div', 'cgm-row');
+        var playB = el('button', '', '▶ 试听');
+        playB.disabled = !c.audioFile;
+        playB.style.flex = '1';
+        var playState = false;
+        playB.addEventListener('click', function () {
+            if (playState) { stopAudio(); return; }   /* 再点=停止 */
+            window.ASSETS.auGet(gid, cardId).then(function (rec) {
+                if (!rec || !rec.bytes) { toast('音频数据缺失', true); return; }
+                astAudio = new Audio(URL.createObjectURL(new Blob([rec.bytes], { type: rec.mime || 'audio/mpeg' })));
+                astAudio.onended = function () { stopAudio(); };
+                playState = true;
+                playB.textContent = '⏹ 停止';
+                astAudio.play().catch(function (e) {
+                    toast('播放失败：' + (e && e.message || e), true);
+                    stopAudio();
+                });
+            });
+        });
+        playRow.appendChild(playB);
+        prop.appendChild(playRow);
+        prop.appendChild(el('div', 'cgm-empty', '音频与图片一样存在本机；组导出 zip 时随 audio/ 目录带出，导入自动认回。'));
+    }
+
+    window.__cardgroups = { open: open, openCardProps: openCardProps };
     /* v61f: headless DOM 测试入口（与 UI 无关，仅暴露 applyImport） */
     window.__cardgroupsTest = {
         importForTest: function (data, imgMap) { return applyImport(data, imgMap || {}, null, null); },
