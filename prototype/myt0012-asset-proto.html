@@ -76,19 +76,27 @@
   <div class="body" id="pg-home">
     <div class="hint">变化点：主页新增「📦 资产库」按钮；原「🎭 角色卡」入口移入资产库（主页不再直接出现）。</div>
     <div class="asset-big" onclick="go('pg-asset')"><div class="ico">📦</div><div><b>资产库</b><span>角色卡库 · 场景资产</span></div></div>
-    <div class="asset-big" onclick="toast('原有功能，不在本次范围')"><div class="ico">🎬</div><div><b>视频工程</b><span>原有入口</span></div></div>
-    <div class="asset-big" onclick="toast('原有功能，不在本次范围')"><div class="ico">🧊</div><div><b>3D 工程</b><span>原有入口</span></div></div>
+    <div class="asset-big" onclick="go('pg-mark')"><div class="ico">🎬</div><div><b>视频工程</b><span>演示：进入打标 → 绑定场景组</span></div><div class="tag">S3</div></div>
+    <div class="asset-big" onclick="go('pg-mark3d')"><div class="ico">🧊</div><div><b>3D 工程</b><span>演示：进入打标 → 绑定场景组</span></div><div class="tag">S3</div></div>
   </div>
 
   <!-- ② 资产库 -->
   <div class="hdr" id="pg-asset" style="display:none"><button class="back" onclick="go('pg-home')">←</button><h1>📦 资产库</h1><span class="step">S2 资产库</span></div>
   <div class="body" id="pg-asset-b" style="display:none">
-    <div class="hint">资产库两个入口。角色卡库 = 现有功能整体搬进来；场景资产 = 新增。</div>
+    <div class="hint">资产库两个入口。角色卡库 = 现有功能整体搬进来（进去直接看到卡组列表）；场景资产 = 新增。</div>
     <div class="asset-big" onclick="openCardLib()"><div class="ico">🎭</div><div><b>角色卡库</b><span>组/角色/词条/音频绑定</span></div></div>
     <div class="asset-big" onclick="openSceneLib()"><div class="ico">🏞️</div><div><b>场景资产</b><span>场景组管理，供打标绑定</span></div></div>
   </div>
 
-  <!-- ③ 角色卡组编辑抽屉（现有页 + 新属性面板） -->
+  <!-- ③ 角色卡组列表（资产库内直接显示） -->
+  <div class="hdr" id="pg-cardlib" style="display:none"><button class="back" onclick="backToAsset()">←</button><h1>🎭 角色卡库</h1><span class="step">S2a 卡组列表</span></div>
+  <div class="body" id="pg-cardlib-b" style="display:none">
+    <div class="hint">角色卡库首页 = 卡组列表（与现有开始页「🎭 角色卡」布局一致）。点组进组编辑抽屉（属性面板在顶部）。</div>
+    <div id="cardGrpList" style="display:flex;flex-direction:column;gap:10px"></div>
+    <button class="btn" onclick="newCardGrp()">＋ 新建卡组</button>
+  </div>
+
+  <!-- ③b 卡组编辑抽屉（现有页 + 新属性面板） -->
   <div class="sheet" id="sh-card"><div class="inner">
     <div class="shead"><b>卡组编辑 — <span id="cgName">示例卡组</span></b><button class="btn sm" onclick="closeSheet('sh-card')">完成</button></div>
     <div class="sbody">
@@ -120,16 +128,32 @@
     </div>
   </div></div>
 
-  <!-- ⑥ 打标绑定演示 -->
-  <div class="hdr" id="pg-mark" style="display:none"><button class="back" onclick="go('pg-home')">←</button><h1>🎬 打标工程（演示）</h1><span class="step">S3 绑定场景</span></div>
+  <!-- ⑥ 打标绑定演示（视频工程） -->
+  <div class="hdr" id="pg-mark" style="display:none"><button class="back" onclick="go('pg-home')">←</button><h1>🎬 视频工程 — 打标</h1><span class="step">S3 绑定场景</span></div>
   <div class="body" id="pg-mark-b" style="display:none">
-    <div class="hint">变化点：工程设置区新增「绑定场景组」（交互参考现有选角色卡组）。绑定后打标面板出现场景图下拉。</div>
+    <div class="hint">变化点：工程设置区新增「绑定场景组」（交互参考现有选角色卡组）。绑定后打标面板出现场景图下拉。标记只记录场景图名称。</div>
     <div class="prop">
       <div class="pt">工程设置</div>
-      <div class="pl"><label>场景组</label><button class="btn sm" id="bindBtn" onclick="bindScene()">未绑定，点选择</button></div>
+      <div class="pl"><label>场景组</label><button class="btn sm" id="bindBtn" onclick="bindScene('pg-mark')">未绑定，点选择</button></div>
       <div class="pl" id="markSelRow" style="display:none"><label>场景图</label><select id="markSel" style="flex:1;background:#161b26;border:1px solid var(--line);border-radius:9px;padding:9px;color:var(--txt)"></select></div>
     </div>
+    <div class="sec">标记列表示例（绑定后每条标记的场景列可下拉选图）</div>
+    <div id="markDemo" style="display:flex;flex-direction:column;gap:8px"></div>
     <div class="sec" id="markNote"></div>
+  </div>
+
+  <!-- ⑥b 打标绑定演示（3D 工程） -->
+  <div class="hdr" id="pg-mark3d" style="display:none"><button class="back" onclick="go('pg-home')">←</button><h1>🧊 3D 工程 — 打标</h1><span class="step">S3 绑定场景</span></div>
+  <div class="body" id="pg-mark3d-b" style="display:none">
+    <div class="hint">与视频工程同一套绑定交互：选场景组 → 下拉选场景图。交互复用，实现共用一个选择器。</div>
+    <div class="prop">
+      <div class="pt">工程设置</div>
+      <div class="pl"><label>场景组</label><button class="btn sm" id="bindBtn3d" onclick="bindScene('pg-mark3d')">未绑定，点选择</button></div>
+      <div class="pl" id="markSelRow3d" style="display:none"><label>场景图</label><select id="markSel3d" style="flex:1;background:#161b26;border:1px solid var(--line);border-radius:9px;padding:9px;color:var(--txt)"></select></div>
+    </div>
+    <div class="sec">标记列表示例（绑定后每条标记的场景列可下拉选图）</div>
+    <div id="markDemo3d" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="sec" id="markNote3d"></div>
   </div>
 
   <div class="toast" id="toast"></div>
@@ -143,16 +167,33 @@ var selChar = -1;
 var sceneGrps = [ { name:'学校走廊', scenes:[] } ];
 var curSceneGrp = 0;
 var $ = function(id){ return document.getElementById(id); };
-function go(id){ ['pg-home','pg-asset','pg-scene','pg-mark'].forEach(function(p){ $(p).style.display='none'; if($(p+'-b')) $(p+'-b').style.display='none'; });
+function go(id){ ['pg-home','pg-asset','pg-scene','pg-mark','pg-mark3d','pg-cardlib'].forEach(function(p){ $(p).style.display='none'; if($(p+'-b')) $(p+'-b').style.display='none'; });
   if(id!=='pg-home'){ $(id).style.display='flex'; $(id+'-b').style.display='flex'; } }
 function toast(m){ var t=$('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(function(){ t.classList.remove('show'); },2200); }
 function closeSheet(id){ $(id).classList.remove('open'); }
 function backToAsset(){ go('pg-asset'); }
 
-/* S3 打标入口 */
-function openCardLib(){ renderChars(); go('pg-asset'); setTimeout(function(){ $('sh-card').classList.add('open'); },120); }
+/* S2/S3 入口 */
+function openCardLib(){ renderCardGrps(); go('pg-cardlib'); }
 function openSceneLib(){ renderSceneGrps(); go('pg-scene'); }
-function openMarkDemo(){ go('pg-mark'); }
+
+/* 角色卡组列表（资产库内直接显示） */
+var cardGroups = [ cardGrp ];
+var curCardGrp = 0;
+function renderCardGrps(){
+  var L=$('cardGrpList'); L.innerHTML='';
+  cardGroups.forEach(function(g,i){
+    var d=document.createElement('div'); d.className='grp';
+    d.innerHTML='<div class="ava">🎭</div><div class="meta"><b>'+g.name+'</b><span>'+g.chars.length+' 角色 · 点进组编辑</span></div><button class="btn sm">编辑</button>';
+    d.onclick=function(){ curCardGrp=i; selChar=-1; openCardGrp(i); };
+    L.appendChild(d);
+  });
+}
+function newCardGrp(){ cardGroups.push({name:'新卡组',chars:[]}); renderCardGrps(); toast('已新建卡组'); }
+function openCardGrp(i){
+  cardGrp=cardGroups[i]; $('cgName').textContent=cardGrp.name;
+  renderChars(); renderProp(); go('pg-cardlib'); setTimeout(function(){ $('sh-card').classList.add('open'); },120);
+}
 
 /* 角色卡抽屉 */
 function renderChars(){
@@ -194,7 +235,7 @@ function delAud(){ cardGrp.chars[selChar].aud=null; renderChars(); renderProp();
 function addChar(){ var v=$('newChar').value.trim(); if(!v){ toast('角色名不能为空'); return; }
   cardGrp.chars.push({name:v,img:null,aud:null}); $('newChar').value=''; renderChars(); toast('已添加 '+v); }
 
-/* 场景资产 */
+/* 场景资产（组内场景图改名 + 列表带编辑） */
 function renderSceneGrps(){
   var L=$('sceneGrpList'); L.innerHTML='';
   sceneGrps.forEach(function(g,i){
@@ -213,9 +254,15 @@ function renderSceneGrid(){
   var G=$('sceneGrid'); G.innerHTML='';
   sceneGrps[curSceneGrp].scenes.forEach(function(s,i){
     var d=document.createElement('div'); d.className='scene';
-    d.innerHTML=(s.url?'<img src="'+s.url+'">':'🏞️')+'<div class="del" onclick="event.stopPropagation();delScene('+i+')">✕</div>';
-    d.title=s.name; G.appendChild(d);
+    d.innerHTML=(s.url?'<img src="'+s.url+'">':'🏞️')+'<div style="position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);color:#fff;font-size:10px;padding:2px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" onclick="event.stopPropagation();renameScene('+i+')">'+s.name+'</div><div class="del" onclick="event.stopPropagation();delScene('+i+')">✕</div>';
+    d.title=s.name+'（点底部名称可改）'; G.appendChild(d);
   });
+}
+function renameScene(i){
+  var cur=sceneGrps[curSceneGrp].scenes[i];
+  var v=window.prompt('修改场景名称（当前：'+cur.name+'）', cur.name);
+  if(v===null) return; v=v.trim(); if(!v){ toast('名称不能为空'); return; }
+  cur.name=v; renderSceneGrid(); toast('已改名「'+v+'」（标记引用同名）');
 }
 function addScenes(){
   var inp=document.createElement('input'); inp.type='file'; inp.accept='image/*'; inp.multiple=true;
@@ -227,23 +274,37 @@ function addScenes(){
 function delScene(i){ sceneGrps[curSceneGrp].scenes.splice(i,1); renderSceneGrid(); }
 function renameSceneGrp(){ var v=$('sgNameInput').value.trim(); if(!v) return; sceneGrps[curSceneGrp].name=v; $('sgName').textContent=v; renderSceneGrps(); }
 
-/* 打标绑定演示 */
-function bindScene(){
+/* 打标绑定演示（视频/3D 共用） */
+var MARKS = [
+  { no:'001', line:'小圆走进教室', scene:'' },
+  { no:'002', line:'走廊相遇', scene:'' },
+  { no:'003', line:'天台对话', scene:'' }
+];
+function renderMarkDemo(suffix){
+  var L=$('markDemo'+suffix); if(!L) return; L.innerHTML='';
+  MARKS.forEach(function(m,i){
+    var d=document.createElement('div'); d.className='charrow';
+    d.innerHTML='<b style="flex:0 0 auto;width:44px">'+m.no+'</b><span style="flex:1;font-size:13px;color:var(--txt)">'+m.line+'</span><span class="aud'+(m.scene?' has':'')+'" style="flex:0 0 auto">'+(m.scene?m.scene:'场景未选')+'</span>';
+    L.appendChild(d);
+  });
+}
+function bindScene(page){
+  var suffix = page==='pg-mark3d' ? '3d' : '';
   var inp=document.createElement('select'); inp.style.cssText='position:absolute;opacity:0';
   var opts='<option value="-1">— 选择场景组 —</option>'+sceneGrps.map(function(g,i){return '<option value="'+i+'">'+g.name+'</option>';}).join('');
   inp.innerHTML=opts; document.body.appendChild(inp);
   inp.onchange=function(){ var v=+inp.value; document.body.removeChild(inp); if(v<0) return;
-    var g=sceneGrps[v]; $('bindBtn').textContent='已绑定：'+g.name+'（点更换）';
-    var sel=$('markSel'); sel.innerHTML=g.scenes.length?g.scenes.map(function(s){return '<option>'+s.name+'</option>';}).join(''):'<option>（组内无图）</option>';
-    $('markSelRow').style.display='flex';
-    $('markNote').textContent='打标时每个标记只写所选场景图名称（如「'+(g.scenes[0]?g.scenes[0].name:'场景1')+'」）；导出 marks 包时把「'+g.name+'」组一并打包（F-09）。';
+    var g=sceneGrps[v];
+    $('bindBtn'+suffix).textContent='已绑定：'+g.name+'（点更换）';
+    var sel=$('markSel'+suffix); sel.innerHTML=g.scenes.length?g.scenes.map(function(s){return '<option>'+s.name+'</option>';}).join(''):'<option>（组内无图）</option>';
+    $('markSelRow'+suffix).style.display='flex';
+    MARKS.forEach(function(m){ m.scene=''; }); renderMarkDemo(suffix);
+    $('markNote'+suffix).textContent='打标时每个标记只写所选场景图名称（如「'+(g.scenes[0]?g.scenes[0].name:'场景1')+'」）；导出 marks 包时把「'+g.name+'」组一并打包（F-09）。';
     toast('已绑定场景组：'+g.name); };
   inp.click();
 }
 
-/* 主页快捷演示入口 */
-(function(){ var b=document.createElement('button'); b.className='btn'; b.textContent='▶ 顺带看打标绑定演示（S3）';
-  b.onclick=openMarkDemo; $('pg-home').appendChild(b); })();
+/* 主页快捷演示入口已并入视频/3D 工程卡片 */
 </script>
 </body>
 </html>
