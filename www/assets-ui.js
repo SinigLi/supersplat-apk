@@ -19,6 +19,23 @@
  * ============================================================ */
 'use strict';
 (function () {
+    /* v137 根因修复：本 IIFE 里原本没有 dlog，v135 加的 6 处日志全是裸调用 → 真机 ReferenceError。
+     * 优先复用 av-common 的通道（[av] 前缀），没有就自己写，绝不抛。 */
+    function dlog(msg) {
+        try {
+            var cm = window.__avCommon;
+            if (cm && cm.dlog) { cm.dlog(msg); return; }
+            var cap = window.Capacitor;
+            var p = cap && cap.Plugins && cap.Plugins.DebugLog;
+            if (p && p.append) {
+                var r = p.append({ text: '[as] ' + msg });
+                if (r && r.catch) r.catch(function () { });
+            } else if (window.console && window.console.log) {
+                window.console.log('[as] ' + msg);
+            }
+        } catch (e) { }
+    }
+
     function el(tag, cls, txt) {
         var e = document.createElement(tag);
         if (cls) e.className = cls;
@@ -281,12 +298,30 @@
                     var rd = new FileReader();
                     rd.onload = function () {
                         var nm = f.name.replace(/\.[^.]+$/, '');
-                        window.ASSETS.imgAdd(gid, nm, rd.result).then(function (r) {
-                            if (r.ok) done++; else { fail++; toast(r.reason || ('「' + nm + '」导入失败'), true); }
+                        dlog('[assets-ui] img import name=' + nm + ' file=' + f.name + ' type=' + f.type + ' dataUrl=' + (rd.result || '').length + 'B');
+                        /* v137：同步抛错也要计数 + 提示 + 继续下一条。以前 imgAdd 一抛，整个导入循环静默死掉，
+                         * 既没 toast 也没日志（真机 20:02:30 那条 Uncaught ReferenceError 就是这么来的）。 */
+                        var pAdd;
+                        try { pAdd = window.ASSETS.imgAdd(gid, nm, rd.result); }
+                        catch (e) {
+                            fail++;
+                            dlog('[assets-ui] img import THROW name=' + nm + ' : ' + (e && e.message || e));
+                            toast('「' + nm + '」导入失败：' + (e && e.message || e), true);
+                            next();
+                            return;
+                        }
+                        pAdd.then(function (r) {
+                            if (r.ok) { done++; dlog('[assets-ui] img import OK name=' + nm); }
+                            else { fail++; dlog('[assets-ui] img import FAIL name=' + nm + ' : ' + (r && r.reason)); toast(r.reason || ('「' + nm + '」导入失败'), true); }
+                            next();
+                        }, function (e) {
+                            fail++;
+                            dlog('[assets-ui] img import ERR name=' + nm + ' : ' + (e && e.message || e));
+                            toast('「' + nm + '」导入失败：' + (e && e.message || e), true);
                             next();
                         });
                     };
-                    rd.onerror = function () { fail++; next(); };
+                    rd.onerror = function () { fail++; dlog('[assets-ui] img import read ERR file=' + f.name); next(); };
                     rd.readAsDataURL(f);
                 };
                 next();

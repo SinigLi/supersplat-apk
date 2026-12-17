@@ -898,13 +898,19 @@
                 var rd = new FileReader();
                 rd.onload = function () {
                     stopAudio();
-                    window.ASSETS.auPut(gid, cardId, rd.result, f.type, f.name).then(function () {
+                    dlog('audio bind: card=' + cardId + ' file=' + f.name + ' type=' + f.type + ' bytes=' + (rd.result ? rd.result.byteLength : 0));
+                    /* v137：绑定写入同步抛错也必须提示，不能静默（v135 的 dlog 未定义就是在这里把绑定悄悄打断的） */
+                    var pAu;
+                    try { pAu = window.ASSETS.auPut(gid, cardId, rd.result, f.type, f.name); }
+                    catch (e) { dlog('audio bind THROW: ' + (e && e.message || e)); toast('音频写入失败：' + (e && e.message || e), true); return; }
+                    pAu.then(function () {
                         c.audioFile = f.name;
                         window.CCG.saveData(gid, data);
                         auName.value = f.name;
                         playB.disabled = false;
+                        dlog('audio bind OK: card=' + cardId + ' file=' + f.name);
                         toast('已绑定 ' + f.name);
-                    }, function (e) { toast('音频写入失败：' + (e && e.message || e), true); });
+                    }, function (e) { dlog('audio bind ERR: ' + (e && e.message || e)); toast('音频写入失败：' + (e && e.message || e), true); });
                 };
                 rd.readAsArrayBuffer(f);
             });
@@ -946,7 +952,7 @@
         });
         playRow.appendChild(playB);
         prop.appendChild(playRow);
-        prop.appendChild(el('div', 'cgm-empty', '音频与图片一样存在本机；组导出 zip 时随 audio/ 目录带出，导入自动认回。'));
+        prop.appendChild(el('div', 'cgm-empty', '音频与图片一样存在本机；组导出 zip 时随 chars_full/ 目录带出（与 PC 语音替换链同目录同主名），导入自动认回。'));
     }
 
     window.__cardgroups = { open: open, openCardProps: openCardProps };

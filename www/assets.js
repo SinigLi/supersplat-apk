@@ -29,6 +29,25 @@
  * ============================================================ */
 'use strict';
 (function (global) {
+    /* v137 根因修复①：本文件在 IIFE 里，全局没有 dlog（av-common 的 dlog 封在它自己的 IIFE 里，
+     * 只挂在 window.__avCommon.dlog；cardgroups-ui 是自己又定义了一份）。v135 加日志时直接写了裸 dlog
+     * → 真机 ReferenceError: dlog is not defined，把「音频导出」和「场景图导入」两条链一起打挂
+     * （老板 12-17 20:04 日志实锤）。日志函数绝不能抛、也绝不能依赖别处恰好有全局同名函数。 */
+    function dlog(msg) {
+        try {
+            var cm = global.__avCommon;
+            if (cm && cm.dlog) { cm.dlog(msg); return; }
+            var cap = global.Capacitor;
+            var p = cap && cap.Plugins && cap.Plugins.DebugLog;
+            if (p && p.append) {
+                var r = p.append({ text: '[as] ' + msg });
+                if (r && r.catch) r.catch(function () { });
+            } else if (global.console && global.console.log) {
+                global.console.log('[as] ' + msg);
+            }
+        } catch (e) { }
+    }
+
     var SG_SCHEMA = 'moyutai.scenegroups.v1';
     var SG_KEY = 'moyutai-scenegroups-v1';
     var SCENE_DB = 'moyutai-cg-scene', SCENE_STORE = 'scenes';
@@ -144,13 +163,18 @@
             dlog('[assets] imgAdd gid=' + gid + ' name=' + name + ' bytes=' + (dataUrl || '').length);
             name = String(name || '').trim();
             var ext = dataUrlExt(dataUrl);
-            var g = this.get(gid);
+            /* v137 根因修复②（v134 起就有）：以前 this.get(gid) 拿到的是 _raw() 新解析出来的游离对象，
+             * push 完再 _write(_raw()) 写回的是又一份没改过的解析结果 → 场景图元数据从来没落过盘。
+             * 表现 = 导入提示「成功」、图却不显示（字节写进了 IndexedDB，items 列表却是空的）。
+             * 读、改、写必须是同一份对象。imgDel / imgRename / delGroupImages 同病同修。 */
+            var o = _raw();
+            var g = o.groups.filter(function (x) { return x.id === gid; })[0];
             if (!g) return Promise.resolve({ ok: false, reason: '组不存在' });
             if (!name) return Promise.resolve({ ok: false, reason: '图名不能为空' });
             if (g.items.some(function (x) { return x.name === name; }))
                 return Promise.resolve({ ok: false, reason: '组内同名图已存在' });
             g.items.push({ name: name, ext: ext });
-            _write(_raw());
+            _write(o);
             return tx(SCENE_DB, SCENE_STORE, 'readwrite', function (os) {
                 os.put({ dataUrl: dataUrl, ts: Date.now() }, gid + '::' + name);
             }).then(function () {
@@ -159,8 +183,9 @@
             }, function (e) {
                 dlog('[assets] imgAdd IDB-ERR name=' + name + ' : ' + ((e && e.message) || e));
                 /* IDB 失败 → 回滚元数据条目 */
-                var g2 = self.get(gid);
-                if (g2) { g2.items = g2.items.filter(function (x) { return x.name !== name; }); _write(_raw()); }
+                var o2 = _raw();
+                var g2 = o2.groups.filter(function (x) { return x.id === gid; })[0];
+                if (g2) { g2.items = g2.items.filter(function (x) { return x.name !== name; }); _write(o2); }
                 return { ok: false, reason: (e && e.message) || '写入失败' };
             });
         },
@@ -190,11 +215,12 @@
             });
         },
         imgDel: function (gid, name) {
-            /* 元数据 + 字节同步删（R4 删除清理） */
-            var g = this.get(gid);
+            /* 元数据 + 字节同步删（R4 删除清理）。v137：读改写同一份对象（见 imgAdd 注释） */
+            var o = _raw();
+            var g = o.groups.filter(function (x) { return x.id === gid; })[0];
             if (g) {
                 g.items = g.items.filter(function (x) { return x.name !== name; });
-                _write(_raw());
+                _write(o);
             }
             return tx(SCENE_DB, SCENE_STORE, 'readwrite', function (os) {
                 os.delete(gid + '::' + name);
@@ -204,7 +230,8 @@
         imgRename: function (gid, oldName, newName) {
             var self = this;
             newName = String(newName || '').trim();
-            var g = this.get(gid);
+            var o = _raw();
+            var g = o.groups.filter(function (x) { return x.id === gid; })[0];
             if (!g) return Promise.resolve({ ok: false, reason: '组不存在' });
             if (!newName) return Promise.resolve({ ok: false, reason: '新名不能为空' });
             if (newName === oldName) return Promise.resolve({ ok: true });
@@ -214,7 +241,12 @@
             if (!it) return Promise.resolve({ ok: false, reason: '原图不存在' });
             return this.imgGet(gid, oldName).then(function (du) {
                 if (!du) return { ok: false, reason: '图字节缺失（孤儿条目）' };
-                it.name = newName; _write(_raw());
+                /* v137：imgGet 是异步的，回来时重新读一份再改，避免拿过期快照覆盖别人的写入 */
+                var o2 = _raw();
+                var g2 = o2.groups.filter(function (x) { return x.id === gid; })[0];
+                var it2 = g2 ? g2.items.filter(function (x) { return x.name === oldName; })[0] : null;
+                if (!it2) return { ok: false, reason: '原图不存在' };
+                it2.name = newName; _write(o2);
                 return tx(SCENE_DB, SCENE_STORE, 'readwrite', function (os) {
                     os.put({ dataUrl: du, ts: Date.now() }, gid + '::' + newName);
                     os.delete(gid + '::' + oldName);
@@ -222,8 +254,9 @@
             });
         },
         delGroupImages: function (gid) {
-            var g = this.get(gid);
-            if (g) { g.items = []; _write(_raw()); }
+            var o = _raw();
+            var g = o.groups.filter(function (x) { return x.id === gid; })[0];
+            if (g) { g.items = []; _write(o); }
             return tx(SCENE_DB, SCENE_STORE, 'readwrite', function (os) {
                 var range = IDBKeyRange.bound(gid + '::', gid + '::\uffff');
                 os.delete(range);
