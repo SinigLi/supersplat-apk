@@ -64,8 +64,8 @@
         '.ast-card{position:relative;background:#0b0e14;border-radius:20px 20px 0 0;max-height:92vh;display:flex;flex-direction:column;width:100%}',
         /* v139 ①：键盘避让——软键盘弹起时底部抽屉整体上移（老板 22:47：改名输入框被键盘盖住）。
          * visualViewport.height 收缩量≈键盘高度 → CSS 变量 --kb-h（cardgroups-ui 的 kb hook 写入）。 */
-        '.kb-open .ast-sheet{bottom:auto;height:calc(100vh - var(--kb-h,0px));max-height:100vh}',
-        '.kb-open .ast-card{max-height:100%;transform:none}',
+        '.kb-focus-safe .ast-sheet.open{justify-content:flex-start;bottom:auto;height:42vh;height:42dvh;max-height:42vh;overflow:hidden}',
+        '.kb-focus-safe .ast-card{max-height:100%;min-height:0;transform:none}',
         '.ast-grab{width:36px;height:4px;border-radius:2px;background:#2a3345;margin:10px auto 0}',
         '.ast-head{display:flex;align-items:center;gap:8px;padding:10px 16px 12px;border-bottom:1px solid #2a3345}',
         '.ast-head .ttl{flex:1;font-size:16px;font-weight:700;color:#e6eef9}',

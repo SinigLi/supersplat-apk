@@ -10,31 +10,26 @@
  */
 (function () {
     'use strict';
-/* v139 ①：键盘避让（老板 22:47：角色改名/全局描述/提示词扩写输入框被软键盘盖住）。
- * 底部抽屉 position:fixed 不感知键盘——监听 visualViewport，键盘弹起时把 body 打上
- * .kb-open + CSS 变量 --kb-h，抽屉整体上移。Android WebView(138) 支持 visualViewport。 */
+/* v144: focus-only keyboard-safe sheet. No native plugin or IME/viewport height dependency.
+ * Android WebView may overlay keyboard without resizing either viewport. Keep editors in top
+ * 42% of the screen while an input inside a sheet is focused; scroll within the sheet. */
 (function(){
-  function kbApply(){
-    try{
-      var vv=window.visualViewport;
-      var kb=Math.max(0,(window.innerHeight||0)-(vv?vv.height:window.innerHeight));
-      if(kb>60){document.body.classList.add('kb-open');document.documentElement.style.setProperty('--kb-h',Math.ceil(kb)+'px');}
-      else{document.body.classList.remove('kb-open');document.documentElement.style.setProperty('--kb-h','0px');}
-      var active=document.activeElement;
-      if(kb>60 && active && /^(INPUT|TEXTAREA)$/.test(active.tagName)) {
-        setTimeout(function(){
-          if(document.activeElement===active) active.scrollIntoView({block:'center',behavior:'instant'});
-        },120);
-      }
-      dlogKb('resize kb='+Math.round(kb)+' vv='+Math.round(vv?vv.height:0));
-    }catch(e){}
-  }
   if(window.__kbLiftInit)return;window.__kbLiftInit=true;
-  function dlogKb(msg){try{var p=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.DebugLog;if(p&&p.append)p.append({text:'[kb] '+msg});}catch(e){}}
-  if(window.visualViewport){window.visualViewport.addEventListener('resize',kbApply);window.visualViewport.addEventListener('scroll',kbApply);}
-  document.addEventListener('focusin',function(ev){if(ev.target&&/^(INPUT|TEXTAREA)$/.test(ev.target.tagName)){dlogKb('focus '+ev.target.tagName);setTimeout(kbApply,100);setTimeout(kbApply,350);}});
-  window.addEventListener('resize',kbApply);
-  kbApply();
+  var timer=0;
+  function isEditor(e){return e && /^(INPUT|TEXTAREA)$/.test(e.tagName) &&
+    e.closest && e.closest('.cgm-sheet.open, .ast-sheet.open');}
+  function apply(){
+    var e=document.activeElement, on=!!isEditor(e);
+    document.body.classList.toggle('kb-focus-safe',on);
+    if(on) setTimeout(function(){
+      if(document.activeElement!==e)return;
+      var container=e.closest('.cgm-body, .ast-body');
+      if(container && e.scrollIntoView)e.scrollIntoView({block:'center',behavior:'instant'});
+    },180);
+  }
+  document.addEventListener('focusin',function(e){if(isEditor(e.target))apply();});
+  document.addEventListener('focusout',function(){clearTimeout(timer);timer=setTimeout(apply,80);});
+  apply();
 })();
     /* v59i：真机排障日志（Capacitor DebugLog，[cg] 前缀；与 [av] 同通道） */
     function dlog(msg) {
@@ -77,8 +72,8 @@
         '.cgm-mask{position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.55)}',
         '.cgm-card{position:relative;background:#0b0e14;border-radius:20px 20px 0 0;max-height:92vh;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom,0px)}',
         /* v139 ①：键盘避让（同 assets-ui .ast-card） */
-        '.kb-open .cgm-sheet{bottom:auto;height:calc(100vh - var(--kb-h,0px));max-height:100vh}',
-        '.kb-open .cgm-card{max-height:100%;transform:none}',
+        '.kb-focus-safe .cgm-sheet.open{justify-content:flex-start;bottom:auto;height:42vh;height:42dvh;max-height:42vh;overflow:hidden}',
+        '.kb-focus-safe .cgm-card{max-height:100%;min-height:0;transform:none;padding-bottom:0}',
         '.cgm-grab{width:36px;height:4px;border-radius:2px;background:#2a3345;margin:10px auto 0}',
         '.cgm-head{display:flex;align-items:center;gap:8px;padding:10px 16px 12px;border-bottom:1px solid #2a3345}',
         '.cgm-head .ttl{flex:1;font-size:16px;font-weight:700;color:#e6eef9}',
