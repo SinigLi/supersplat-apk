@@ -3100,6 +3100,11 @@ function hasMerge(seg) {
                                 if (!Object.keys(m._sceneSel).length) delete m._sceneSel;
                             }
                         });
+                        if (tgt.kind === 'first') {
+                            S.marks.marks = S.marks.marks.filter(function (m) {
+                                return !(m.type === 'scene_ref' && m.seg === tgt.seg);
+                            });
+                        }
                         saveAll(false);
                         dlog('tag: cleared point scenes seg=' + tgt.seg + ' frame=' + fr);
                     },
@@ -3992,18 +3997,31 @@ function hasMerge(seg) {
             if (m.type === 'multiframe_ref' && m.frames && m.frames.indexOf(fr) >= 0) mf = m;
             if (m.type === 'split' && L.frameAt(m.at, f) === fr) sp = m;
         });
-        if (!mf && !sp) { toast('当前帧没有参考点/分割点（先用「多帧点」或「分割点」打点）', true); return; }
-        var cur = (mf ? (mf._sceneSel && mf._sceneSel[String(fr)]) : (sp._sceneSel ? sp._sceneSel[String(L.frameAt(sp.at, f))] : null)) || '';
+        /* 能进入打标页即 resolveTagTarget 已判定合法；普通帧归片段首帧，不要求新打点。 */
+        var first = !mf && !sp && fr === 0;
+        if (!mf && !sp && !first) {
+            var resolved = resolveTagTarget();
+            if (!resolved.ok || resolved.seg !== seg) { toast(resolved.why || '当前片段不可打标', true); return; }
+            fr = resolved.frame;
+            first = !mf && !sp && fr === 0;
+        }
+        var firstMark = first ? S.marks.marks.find(function (m) { return m.type === 'scene_ref' && m.seg === seg; }) : null;
+        var cur = (mf ? (mf._sceneSel && mf._sceneSel[String(fr)]) : (sp ? (sp._sceneSel && sp._sceneSel[String(fr)]) : (firstMark && firstMark.scene))) || ''; 
         window.ASSETS_UI.pickScene({ groupId: sgId, current: cur, allowClear: true }).then(function (r) {
             if (!r) return;
             if (r.name == null) {
                 if (mf && mf._sceneSel) { delete mf._sceneSel[String(fr)]; if (!Object.keys(mf._sceneSel).length) delete mf._sceneSel; }
                 if (sp && sp._sceneSel) { delete sp._sceneSel[String(L.frameAt(sp.at, f))]; if (!Object.keys(sp._sceneSel).length) delete sp._sceneSel; }
+                if (first) S.marks.marks = S.marks.marks.filter(function (m) { return !(m.type === 'scene_ref' && m.seg === seg); });
                 toast('已清除该点场景（继承段级）');
             } else {
                 var key = String(fr);
                 if (mf) { if (!mf._sceneSel) mf._sceneSel = {}; mf._sceneSel[key] = r.name; }
                 else if (sp) { if (!sp._sceneSel) sp._sceneSel = {}; sp._sceneSel[key] = r.name; }
+                else if (first) {
+                    if (firstMark) firstMark.scene = r.name;
+                    else S.marks.marks.push({ id: 'scene-' + Date.now(), type: 'scene_ref', seg: seg, scene: r.name });
+                }
                 toast('点场景已设：' + r.name);
             }
             saveAll(false);
