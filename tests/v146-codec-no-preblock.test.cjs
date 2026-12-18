@@ -2,7 +2,7 @@
 /* v146: probeCodec reports format, never determines actual WebView playback. */
 const fs=require('fs'),assert=require('assert'),path=require('path');
 const ui=fs.readFileSync(path.join(__dirname,'../www/av-ui.js'),'utf8');
-const play=ui.slice(ui.indexOf('function playCurrent(keepPaused) {'),ui.indexOf('/* ===== v75：素材格式说明',ui.indexOf('function playCurrent(keepPaused) {')));
+const play=ui.slice(ui.indexOf('function playCurrent(keepPaused) {'),ui.indexOf('function showCodecBlocked(',ui.indexOf('function playCurrent(keepPaused) {')));
 assert(play.length>1000);
 assert(/videoEl\.src = wantSrc;[\s\S]*?videoEl\.load\(\)/.test(play));
 assert(/probeCodec\(f\)\.then/.test(play));
