@@ -3082,6 +3082,8 @@ function hasMerge(seg) {
                     project: S.project, seg: tgt.seg, frame: tgt.frame, at: tgt.at,
                     kind: tgt.kind, existing: existing || null, cards: cards,
                     frameCanvas: frameCanvas,
+                    /* v140：场景按钮固定在打标页「清除打标」旁，使用打标目标帧。 */
+                    onScene: function () { setPointSceneAt(tgt.seg, tgt.frame); },
                     /* v138：清除打标回调——清当前帧的点级场景（角色/描述/遮罩由 img-ui 清，
                      * char_ref 由确认后 entries=[] 走既有链路；分割点保留，老板 20:55 拍板） */
                     onClear: function () {
@@ -3975,13 +3977,14 @@ function hasMerge(seg) {
      */
     function setPointScene() {
         if (S.cur < 0) { toast('先选择片段'); return; }
+        setPointSceneAt(curSeg(), L.frameAt(curTime(), effFps()));
+    }
+    function setPointSceneAt(seg, fr) {
         if (!window.ASSETS_UI) { toast('资产库模块未加载', true); return; }
         var sgId = S.meta.sceneGroupRef;
         if (!sgId) { toast('先在工程设置里绑定场景组', true); return; }
-        var seg = curSeg();
         var f = effFps();
-        var t = curTime();
-        var fr = L.frameAt(t, f);
+        dlog('tag: scene click seg=' + seg + ' frame=' + fr + ' group=' + sgId);
         /* 找当前帧的参考点（multiframe 优先，其次 split 同帧） */
         var mf = null, sp = null;
         S.marks.marks.forEach(function (m) {

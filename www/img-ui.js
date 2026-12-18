@@ -1725,6 +1725,16 @@
             toast('已清除当前帧打标（分割点保留）——点「确认」退出生效');
         });
         okBar.appendChild(gClr);
+        /* v140：打标页场景入口与清除打标并排，不依赖被遮挡的播放器浮层。 */
+        if (tm.onScene) {
+            var gScene = el('div', 'img-grp');
+            gScene.appendChild(el('span', null, '场景图'));
+            gScene.addEventListener('click', function () {
+                dlog('tag: scene picker clicked seg=' + tm.seg + ' frame=' + tm.frame);
+                tm.onScene();
+            });
+            okBar.appendChild(gScene);
+        }
         page.appendChild(okBar);
         okBar.classList.add('open');
         /* 位置：左上角安全区内 */
@@ -1915,6 +1925,19 @@
         destIn.addEventListener('input', function () { tm.dest[card.id] = destIn.value; });
 
         page.appendChild(panel);
+        /* v140：聚焦输入时按可见视口重定位，不能只在首次打开时算一次。 */
+        function placeDesc() {
+            if (!panel.isConnected) return;
+            var vv = window.visualViewport;
+            var bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+            var rr = anchorBtn.getBoundingClientRect();
+            var w = panel.offsetWidth || 280;
+            panel.style.left = Math.max(8, Math.min(rr.left + rr.width / 2 - w / 2, window.innerWidth - w - 8)) + 'px';
+            panel.style.top = Math.max(8, Math.min(rr.top - panel.offsetHeight - 10, bottom - panel.offsetHeight - 8)) + 'px';
+            dlog('tag: desc viewport bottom=' + Math.round(bottom) + ' panel=' + Math.round(panel.getBoundingClientRect().bottom));
+        }
+        panel.addEventListener('focusin', function () { setTimeout(placeDesc, 80); setTimeout(placeDesc, 300); });
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', placeDesc, { once: true });
         /* v53h：描述面板定位在按钮上方水平居中（placePanel 左弹出在屏左会出屏） */
         var r = anchorBtn.getBoundingClientRect();
         requestAnimationFrame(function () {
@@ -1973,6 +1996,7 @@
                 project: ctx.project, seg: ctx.seg, frame: ctx.frame, at: ctx.at, kind: ctx.kind,
                 existing: ctx.existing || null, cards: ctx.cards,
                 onDone: ctx.onDone, onCancel: ctx.onCancel, onClear: ctx.onClear || null,
+                onScene: ctx.onScene || null,
                 enabled: (ctx.existing && ctx.existing.chars || []).map(function (c) { return c.cardId; }),
                 orig: {}, dest: {}
             };

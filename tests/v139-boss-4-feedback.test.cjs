@@ -21,8 +21,8 @@ ok('visualViewport 监听已装', /visualViewport\.addEventListener\('resize'/.t
 ok('keyboard 高度→CSS 变量 --kb-h', /setProperty\('--kb-h'/.test(cg));
 ok('kb-open 类打在 body', /document\.body\.classList\.add\('kb-open'\)/.test(cg));
 ok('kb hook 幂等（__kbLiftInit 防重复装载）', /__kbLiftInit/.test(cg));
-ok('cgm-card（角色属性面板所在抽屉）上移样式', /\.kb-open \.cgm-card\{transform:translateY\(calc\(-1 \* var\(--kb-h,0px\)\)\)\}/.test(cg));
-ok('ast-card（场景资产抽屉）上移样式', /\.kb-open \.ast-card\{transform:translateY\(calc\(-1 \* var\(--kb-h,0px\)\)\)\}/.test(aui));
+ok('cgm-sheet 收缩到可见高度', /\.kb-open \.cgm-sheet\{bottom:auto;height:calc\(100vh - var\(--kb-h,0px\)\)/.test(cg));
+ok('ast-sheet 收缩到可见高度', /\.kb-open \.ast-sheet\{bottom:auto;height:calc\(100vh - var\(--kb-h,0px\)\)/.test(aui));
 ok('键盘收起时回落（remove）', /classList\.remove\('kb-open'\)/.test(cg));
 /* 老板点名的三个输入框确实在受保护的抽屉里 */
 ok('角色改名输入框在 cgm-card 内（openCardProps 用 cgm-sheet）', /var dlg = el\('div', 'cgm-sheet open'\)/.test(cg) && /var nameIn = el\('input'\); nameIn\.value = c\.name;/.test(cg));
@@ -48,11 +48,11 @@ ok('场景读取失败不阻塞导出（try/catch 包裹）', /try \{[^}]*sceneE
 /* ---------- ④ 3D 两级选场景 + 场景随导出 ---------- */
 console.log('[④] 3D 选场景两级 + 导出带场景');
 const twoLevel = pui.slice(pui.indexOf('function openScenePickerBar()'), pui.indexOf('function openGroupPickerBar()'));
-ok('第一级：pickGroup 选组', /window\.ASSETS_UI\.pickGroup\(\)\.then/.test(twoLevel));
-ok('第二级：选组后弹 pickScene 选图', /window\.ASSETS_UI\.pickScene\(\{ groupId: r\.id, current: null, allowClear: true \}\)/.test(twoLevel), '旧代码只有一级');
-ok('第二级可跳过（不设默认图）', /allowClear: true/.test(twoLevel) && /ps && ps\.name != null/.test(twoLevel));
-ok('默认图写入 -def 键（此前只有读没有写）', /localStorage\.setItem\('moyutai-scene-sg-' \+ currentProject \+ '-def', ps\.name\)/.test(twoLevel));
-ok('换组先清旧默认图（保留）', /localStorage\.removeItem\('moyutai-scene-sg-' \+ currentProject \+ '-def'\)/.test(twoLevel));
+ok('场景组与图片同屏下拉', /var group = el\('select'\)/.test(twoLevel) && /var image = el\('select'\)/.test(twoLevel));
+ok('组列表从资产库读取', /window\.ASSETS\.list\(\)\.forEach/.test(twoLevel));
+ok('图片列表按所选组刷新', /window\.ASSETS\.get\(group\.value\)/.test(twoLevel) && /g\.items/.test(twoLevel));
+ok('默认图写入 -def 键', /localStorage\.setItem\(key \+ '-def', image\.value\)/.test(twoLevel));
+ok('换组清旧默认图', /localStorage\.removeItem\(key \+ '-def'\); refreshImage\(\)/.test(twoLevel));
 ok('无遮罩但绑了场景组也出 zip', /if \(hasMask \|\| _sgBound\) \{/.test(pui));
 ok('文件名与内容一致（_sgBound 先于 name 计算）', pui.indexOf('var _sgBound = false;') < pui.indexOf('var name = sceneExportName(hasMask || _sgBound);') && /var name = sceneExportName\(hasMask \|\| _sgBound\);/.test(pui), '旧代码 name 只看 hasMask');
 ok('_sgBound 只声明一次（无重复 var）', count(pui, /var _sgBound = false;/g) === 1);

@@ -1493,20 +1493,49 @@
      * 选完组立即弹第二级 pickScene；-def 就是 3D 工程默认图，之前只有读取没有写入 UI。 */
     function openScenePickerBar() {
         if (!currentProject) { toast('先打开一个 3D 工程'); return; }
-        if (!window.ASSETS_UI) { toast('资产库模块未加载'); return; }
-        window.ASSETS_UI.pickGroup().then(function (r) {
-            if (!r) return;
-            localStorage.setItem('moyutai-scene-sg-' + currentProject, r.id);
-            localStorage.removeItem('moyutai-scene-sg-' + currentProject + '-def');   /* 换组后默认图失效 */
-            /* 第二级：选组内默认场景图（可跳过=不设默认，逐机位选） */
-            window.ASSETS_UI.pickScene({ groupId: r.id, current: null, allowClear: true }).then(function (ps) {
-                if (ps && ps.name != null) {
-                    localStorage.setItem('moyutai-scene-sg-' + currentProject + '-def', ps.name);
-                    toast('已绑组「' + r.name + '」，默认图「' + ps.name + '」');
-                } else {
-                    toast('已绑场景组「' + r.name + '」（未设默认图，可逐机位选）');
-                }
-            });
+        if (!window.ASSETS) { toast('资产库模块未加载'); return; }
+        /* v140：两个同时可见的下拉列表；切组时刷新图片并清理旧默认图。 */
+        var project = currentProject;
+        var key = 'moyutai-scene-sg-' + project;
+        var old = document.getElementById('pjSceneSelectDialog');
+        if (old) old.remove();
+        var shade = el('div'); shade.id = 'pjSceneSelectDialog';
+        shade.style.cssText = 'position:fixed;inset:0;z-index:2200;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center';
+        var box = el('div');
+        box.style.cssText = 'width:min(92vw,440px);background:#171d29;color:#fff;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:12px';
+        box.appendChild(el('strong', null, '3D 工程场景绑定'));
+        box.appendChild(el('label', null, '场景组'));
+        var group = el('select'); group.style.cssText = 'width:100%;padding:12px;background:#283246;color:#fff;border-radius:8px';
+        box.appendChild(group);
+        box.appendChild(el('label', null, '场景图片'));
+        var image = el('select'); image.style.cssText = group.style.cssText;
+        box.appendChild(image);
+        var close = el('button', null, '完成'); close.style.cssText = 'padding:12px;background:#6254cf;color:#fff;border:0;border-radius:8px';
+        close.addEventListener('click', function () { shade.remove(); }); box.appendChild(close);
+        shade.appendChild(box); document.body.appendChild(shade);
+        shade.addEventListener('click', function (ev) { if (ev.target === shade) shade.remove(); });
+        function opt(sel, value, text) { var o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o); }
+        opt(group, '', '— 未选择场景组 —');
+        window.ASSETS.list().forEach(function (g) { opt(group, g.id, g.name); });
+        function refreshImage() {
+            image.replaceChildren(); opt(image, '', '— 未选择场景图 —');
+            var g = window.ASSETS.get(group.value);
+            (g && g.items || []).forEach(function (it) { opt(image, it.name, it.name); });
+            image.disabled = !g;
+            var saved = localStorage.getItem(key + '-def') || '';
+            image.value = (g && (g.items || []).some(function (it) { return it.name === saved; })) ? saved : '';
+        }
+        group.value = localStorage.getItem(key) || '';
+        if (!window.ASSETS.get(group.value)) group.value = '';
+        refreshImage();
+        group.addEventListener('change', function () {
+            if (group.value) localStorage.setItem(key, group.value); else localStorage.removeItem(key);
+            localStorage.removeItem(key + '-def'); refreshImage();
+            toast('场景组：' + (group.selectedOptions[0] && group.selectedOptions[0].textContent));
+        });
+        image.addEventListener('change', function () {
+            if (image.value) localStorage.setItem(key + '-def', image.value); else localStorage.removeItem(key + '-def');
+            toast(image.value ? '默认场景图：' + image.value : '已清除默认场景图');
         });
     }
     /* v101b：顶栏「选择卡组」——复用 cgm-sheet 全局卡组选择器（与导演台/音频同源），

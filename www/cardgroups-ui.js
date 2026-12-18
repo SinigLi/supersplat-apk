@@ -16,13 +16,23 @@
 (function(){
   function kbApply(){
     try{
-      var kb=Math.max(0,(window.innerHeight||0)-(window.visualViewport?window.visualViewport.height:window.innerHeight));
+      var vv=window.visualViewport;
+      var kb=Math.max(0,(window.innerHeight||0)-(vv?vv.height:window.innerHeight));
       if(kb>60){document.body.classList.add('kb-open');document.documentElement.style.setProperty('--kb-h',Math.ceil(kb)+'px');}
       else{document.body.classList.remove('kb-open');document.documentElement.style.setProperty('--kb-h','0px');}
+      var active=document.activeElement;
+      if(kb>60 && active && /^(INPUT|TEXTAREA)$/.test(active.tagName)) {
+        setTimeout(function(){
+          if(document.activeElement===active) active.scrollIntoView({block:'center',behavior:'instant'});
+        },120);
+      }
+      dlogKb('resize kb='+Math.round(kb)+' vv='+Math.round(vv?vv.height:0));
     }catch(e){}
   }
   if(window.__kbLiftInit)return;window.__kbLiftInit=true;
+  function dlogKb(msg){try{var p=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.DebugLog;if(p&&p.append)p.append({text:'[kb] '+msg});}catch(e){}}
   if(window.visualViewport){window.visualViewport.addEventListener('resize',kbApply);window.visualViewport.addEventListener('scroll',kbApply);}
+  document.addEventListener('focusin',function(ev){if(ev.target&&/^(INPUT|TEXTAREA)$/.test(ev.target.tagName)){dlogKb('focus '+ev.target.tagName);setTimeout(kbApply,100);setTimeout(kbApply,350);}});
   window.addEventListener('resize',kbApply);
   kbApply();
 })();
@@ -67,7 +77,8 @@
         '.cgm-mask{position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.55)}',
         '.cgm-card{position:relative;background:#0b0e14;border-radius:20px 20px 0 0;max-height:92vh;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom,0px)}',
         /* v139 ①：键盘避让（同 assets-ui .ast-card） */
-        '.kb-open .cgm-card{transform:translateY(calc(-1 * var(--kb-h,0px)))}',
+        '.kb-open .cgm-sheet{bottom:auto;height:calc(100vh - var(--kb-h,0px));max-height:100vh}',
+        '.kb-open .cgm-card{max-height:100%;transform:none}',
         '.cgm-grab{width:36px;height:4px;border-radius:2px;background:#2a3345;margin:10px auto 0}',
         '.cgm-head{display:flex;align-items:center;gap:8px;padding:10px 16px 12px;border-bottom:1px solid #2a3345}',
         '.cgm-head .ttl{flex:1;font-size:16px;font-weight:700;color:#e6eef9}',
