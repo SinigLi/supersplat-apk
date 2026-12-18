@@ -1491,6 +1491,34 @@
      * marks 导出（scene_group/scene 顶层）与场景包打包（F-09）同源读取。 */
     /* v139 ④：两级选择（老板 22:47：先选组，再选组内场景图，绑默认图）——
      * 选完组立即弹第二级 pickScene；-def 就是 3D 工程默认图，之前只有读取没有写入 UI。 */
+    /* v142：3D 工程场景绑定 = { g: 组id, d: 默认图名 }，存 localStorage（键规则不变，老工程兼容）。
+     * readBinding 读当前值；applyBinding 写回并保证「清空 = 删键」（与 v140 行为一致）。 */
+    function readBinding() {
+        return { g: localStorage.getItem('moyutai-scene-sg-' + currentProject) || '', d: localStorage.getItem('moyutai-scene-sg-' + currentProject + '-def') || '' };
+    }
+    function bindingOpWrite(key, b) {
+        if (b.g) localStorage.setItem(key, b.g); else localStorage.removeItem(key);
+        if (b.d) localStorage.setItem(key + '-def', b.d); else localStorage.removeItem(key + '-def');
+    }
+    /* 命令对象：进入引擎历史队列（与机位/人偶编辑同队列）。do 写 after，undo 写 before。
+     * 回调 refresh 用于撤销后刷新打开着的弹窗下拉；弹窗已关时无副作用。 */
+    function makeBindingOp(project, key, before, after, refresh) {
+        var proj = project;
+        return {
+            name: 'sceneBinding',
+            label: '场景绑定',
+            do: function () {
+                if (currentProject !== proj) return;
+                bindingOpWrite(key, after);
+                if (refresh) { try { refresh(); } catch (eR) { } }
+            },
+            undo: function () {
+                if (currentProject !== proj) return;
+                bindingOpWrite(key, before);
+                if (refresh) { try { refresh(); } catch (eR) { } }
+            }
+        };
+    }
     function openScenePickerBar() {
         if (!currentProject) { toast('先打开一个 3D 工程'); return; }
         if (!window.ASSETS) { toast('资产库模块未加载'); return; }
@@ -1522,21 +1550,44 @@
             var g = window.ASSETS.get(group.value);
             (g && g.items || []).forEach(function (it) { opt(image, it.name, it.name); });
             image.disabled = !g;
-            var saved = localStorage.getItem(key + '-def') || '';
+            /* v142：下拉显示值以当前绑定（撤销后会被 op 改写）为准 */
+            var saved = readBinding().d || '';
             image.value = (g && (g.items || []).some(function (it) { return it.name === saved; })) ? saved : '';
         }
-        group.value = localStorage.getItem(key) || '';
-        if (!window.ASSETS.get(group.value)) group.value = '';
-        refreshImage();
+        var refreshBinding = function () {
+            var b = readBinding();
+            group.value = window.ASSETS.get(b.g) ? b.g : '';
+            refreshImage();
+        };
+        refreshBinding();
+        /* v142：绑定变更走引擎历史命令（edit.add），撤销/重做与机位、人偶同一条队列。
+         * 快照 = {g: 组id, d: 默认图名}；do/undo 直接落 localStorage 并刷新下拉，不重放弹窗。 */
+        var pushBinding = function (next) {
+            var prev = readBinding();
+            if (prev.g === next.g && prev.d === next.d) return;
+            var op = makeBindingOp(project, key, prev, next, refreshBinding);
+            var ev = window.__directorEvents;
+            if (ev && ev.fire) {
+                /* edit.add 走引擎异步命令队列：先同步落盘（UI/导出立刻一致），
+                 * 第二参 =true 告诉队列「已 do 过，别重放」。幂等，重放也无害。 */
+                bindingOpWrite(key, next);
+                ev.fire('edit.add', op, true);
+            } else {
+                op.do();
+            }
+        };
         group.addEventListener('change', function () {
-            if (group.value) localStorage.setItem(key, group.value); else localStorage.removeItem(key);
-            localStorage.removeItem(key + '-def'); refreshImage();
-            toast('场景组：' + (group.selectedOptions[0] && group.selectedOptions[0].textContent));
+            var gName = group.selectedOptions[0] && group.selectedOptions[0].textContent;
+            /* 换组 → 旧默认图清掉（v140 规则不变） */
+            pushBinding({ g: group.value, d: '' });
+            toast('场景组：' + gName);
         });
         image.addEventListener('change', function () {
-            if (image.value) localStorage.setItem(key + '-def', image.value); else localStorage.removeItem(key + '-def');
-            toast(image.value ? '默认场景图：' + image.value : '已清除默认场景图');
+            var nm = image.value;
+            pushBinding({ g: group.value, d: nm });
+            toast(nm ? '默认场景图：' + nm : '已清除默认场景图');
         });
+        refreshBinding();
     }
     /* v101b：顶栏「选择卡组」——复用 cgm-sheet 全局卡组选择器（与导演台/音频同源），
      * 选定写 moyutai-scene-cg-<工程>，工程持久化链路已通（saveProject 并入 sceneCharGroupRef） */

@@ -1,3 +1,6 @@
+/* [RETIRED 2026-12-18] v141 的 scene_ref 做法被老板否决（打标页内选场景必须「确认才存、取消不存」），
+ * 本文件不再作为回归；替代行为见 tests/v142-tag-scene-attr.test.cjs。
+ * 唯一仍有效的检查（adjustResize 在 manifest）已迁入 v142 交付校验。 */
 /* v141: entering the tag page already resolves a legal target. A normal frame belongs to segment frame 0. */
 'use strict';
 const fs = require('fs');

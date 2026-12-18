@@ -51,8 +51,10 @@ const twoLevel = pui.slice(pui.indexOf('function openScenePickerBar()'), pui.ind
 ok('场景组与图片同屏下拉', /var group = el\('select'\)/.test(twoLevel) && /var image = el\('select'\)/.test(twoLevel));
 ok('组列表从资产库读取', /window\.ASSETS\.list\(\)\.forEach/.test(twoLevel));
 ok('图片列表按所选组刷新', /window\.ASSETS\.get\(group\.value\)/.test(twoLevel) && /g\.items/.test(twoLevel));
-ok('默认图写入 -def 键', /localStorage\.setItem\(key \+ '-def', image\.value\)/.test(twoLevel));
-ok('换组清旧默认图', /localStorage\.removeItem\(key \+ '-def'\); refreshImage\(\)/.test(twoLevel));
+/* v142：默认图/换组改走 pushBinding 命令对象（撤销/重做），断言跟到行为层——
+ * 行为本身不变（选图写 -def；换组清旧默认图），行为证据见 tests/v142-scene-binding-undo.test.cjs */
+ok('默认图写入走绑定命令（d: nm）', /pushBinding\(\{ g: group\.value, d: nm \}\);/.test(twoLevel));
+ok('换组清旧默认图（d 置空）', /pushBinding\(\{ g: group\.value, d: '' \}\);/.test(twoLevel) && /function bindingOpWrite\(key, b\)/.test(pui));
 ok('无遮罩但绑了场景组也出 zip', /if \(hasMask \|\| _sgBound\) \{/.test(pui));
 ok('文件名与内容一致（_sgBound 先于 name 计算）', pui.indexOf('var _sgBound = false;') < pui.indexOf('var name = sceneExportName(hasMask || _sgBound);') && /var name = sceneExportName\(hasMask \|\| _sgBound\);/.test(pui), '旧代码 name 只看 hasMask');
 ok('_sgBound 只声明一次（无重复 var）', count(pui, /var _sgBound = false;/g) === 1);

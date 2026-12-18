@@ -342,12 +342,14 @@
             }
             if (m.note && !node.note) node.note = m.note;
             if (m.type === 'merge_prev') { node.merge_prev = true; return; }
-            /* v141：普通可打标帧归片段首帧，场景引用不额外造点。 */
-            if (m.type === 'scene_ref') { if (m.scene) node._firstScene = m.scene; return; }
             if (m.type === 'char_ref') {
                 /* v53：收集到段级暂存，order 组装后按帧挂载（见下方 mountChars） */
                 if (!node._charRefs) node._charRefs = [];
                 node._charRefs.push(m);
+                /* v142：段级场景提升。UI（av-ui 段标记弹层 / 打标页普通帧）把段场景写在段级 char_ref
+                 * （无 at）的 _sceneSel 上，但 v134 的导出只读 node._sceneSel——从没人写，段级场景一直进不了导出。
+                 * 这里补上提升；带 at 的帧级 char_ref 不算段级。无 _sceneSel 时零输出差异。 */
+                if (m.at == null && m._sceneSel && !node._sceneSel) node._sceneSel = m._sceneSel;
                 return;
             }
             if (m.type === 'split') {
@@ -458,7 +460,6 @@ order.forEach(function (node) {
     });
 });
         order.forEach(function (node) {
-            if (node._firstScene) { node.scene = node._firstScene; delete node._firstScene; }
             if (!node._charRefs || !node._charRefs.length) { delete node._charRefs; return; }
             var refs = node._charRefs; delete node._charRefs;
             /* F-02/F-04：音频没有帧概念，挂载规则由 av-audio-store.js 定。

@@ -3082,8 +3082,11 @@ function hasMerge(seg) {
                     project: S.project, seg: tgt.seg, frame: tgt.frame, at: tgt.at,
                     kind: tgt.kind, existing: existing || null, cards: cards,
                     frameCanvas: frameCanvas,
-                    /* v140：场景按钮固定在打标页「清除打标」旁，使用打标目标帧。 */
-                    onScene: function () { setPointSceneAt(tgt.seg, tgt.frame); },
+                    /* v142：场景 = 本次打标的属性（老板 09:00）。这里只弹选择器并返回待定值，
+                     * 不写 marks；真正落盘在 onSceneSave（打标页点「确认」才调用），取消则丢弃。 */
+                    scene: tagSceneOf(tgt),
+                    onScene: function (pending) { return pickTagScene(tgt, pending); },
+                    onSceneSave: function (nm) { saveTagScene(tgt, nm); },
                     /* v138：清除打标回调——清当前帧的点级场景（角色/描述/遮罩由 img-ui 清，
                      * char_ref 由确认后 entries=[] 走既有链路；分割点保留，老板 20:55 拍板） */
                     onClear: function () {
@@ -3100,11 +3103,6 @@ function hasMerge(seg) {
                                 if (!Object.keys(m._sceneSel).length) delete m._sceneSel;
                             }
                         });
-                        if (tgt.kind === 'first') {
-                            S.marks.marks = S.marks.marks.filter(function (m) {
-                                return !(m.type === 'scene_ref' && m.seg === tgt.seg);
-                            });
-                        }
                         saveAll(false);
                         dlog('tag: cleared point scenes seg=' + tgt.seg + ' frame=' + fr);
                     },
@@ -3997,35 +3995,77 @@ function hasMerge(seg) {
             if (m.type === 'multiframe_ref' && m.frames && m.frames.indexOf(fr) >= 0) mf = m;
             if (m.type === 'split' && L.frameAt(m.at, f) === fr) sp = m;
         });
-        /* 能进入打标页即 resolveTagTarget 已判定合法；普通帧归片段首帧，不要求新打点。 */
-        var first = !mf && !sp && fr === 0;
-        if (!mf && !sp && !first) {
-            var resolved = resolveTagTarget();
-            if (!resolved.ok || resolved.seg !== seg) { toast(resolved.why || '当前片段不可打标', true); return; }
-            fr = resolved.frame;
-            first = !mf && !sp && fr === 0;
-        }
-        var firstMark = first ? S.marks.marks.find(function (m) { return m.type === 'scene_ref' && m.seg === seg; }) : null;
-        var cur = (mf ? (mf._sceneSel && mf._sceneSel[String(fr)]) : (sp ? (sp._sceneSel && sp._sceneSel[String(fr)]) : (firstMark && firstMark.scene))) || ''; 
+        if (!mf && !sp) { toast('当前帧没有参考点/分割点（先用「多帧点」或「分割点」打点）', true); return; }
+        var cur = (mf ? (mf._sceneSel && mf._sceneSel[String(fr)]) : (sp._sceneSel ? sp._sceneSel[String(L.frameAt(sp.at, f))] : null)) || '';
         window.ASSETS_UI.pickScene({ groupId: sgId, current: cur, allowClear: true }).then(function (r) {
             if (!r) return;
             if (r.name == null) {
                 if (mf && mf._sceneSel) { delete mf._sceneSel[String(fr)]; if (!Object.keys(mf._sceneSel).length) delete mf._sceneSel; }
                 if (sp && sp._sceneSel) { delete sp._sceneSel[String(L.frameAt(sp.at, f))]; if (!Object.keys(sp._sceneSel).length) delete sp._sceneSel; }
-                if (first) S.marks.marks = S.marks.marks.filter(function (m) { return !(m.type === 'scene_ref' && m.seg === seg); });
                 toast('已清除该点场景（继承段级）');
             } else {
                 var key = String(fr);
                 if (mf) { if (!mf._sceneSel) mf._sceneSel = {}; mf._sceneSel[key] = r.name; }
                 else if (sp) { if (!sp._sceneSel) sp._sceneSel = {}; sp._sceneSel[key] = r.name; }
-                else if (first) {
-                    if (firstMark) firstMark.scene = r.name;
-                    else S.marks.marks.push({ id: 'scene-' + Date.now(), type: 'scene_ref', seg: seg, scene: r.name });
-                }
                 toast('点场景已设：' + r.name);
             }
             saveAll(false);
         });
+    }
+
+    /* v142：打标页场景属性（老板 09:00 定稿）。目标帧一律用打标页已解析的 tgt，不再二次判断。
+     * split/multi → 点级（_sceneSel[帧号]，v134 规则不变）；first → 段级 node._sceneSel（既有段级字段，
+     * 导出写 node.scene；与 av-ui 段标记弹层里的「场景（本段）」是同一个字段，互相可见）。 */
+    function tagSceneTgt(tgt) {
+        var f = effFps(), mf = null, sp = null;
+        if (tgt.kind === 'split') {
+            S.marks.marks.forEach(function (m) { if (m.seg === tgt.seg && m.type === 'split' && L.frameAt(m.at, f) === tgt.frame) sp = m; });
+        } else if (tgt.kind === 'multi') {
+            S.marks.marks.forEach(function (m) { if (m.seg === tgt.seg && m.type === 'multiframe_ref' && (m.frames || []).indexOf(tgt.frame) >= 0) mf = m; });
+        }
+        return { mf: mf, sp: sp, first: tgt.kind === 'first' };
+    }
+    /* 段级节点 = type=char_ref 且无 at（与 openSegTagEditor L1388 的 x.target===seg 写法不同源，
+         * 那处筛的是导出节点；marks 里段级 char_ref 的判据是「无 at」）。帧级 char_ref（带 at）绝不匹配。 */
+    function tagSegNode(seg) {
+        return (S.marks.marks || []).filter(function (m) { return m.type === 'char_ref' && m.seg === seg && m.at == null; })[0] || null;
+    }
+    function tagSceneOf(tgt) {
+        var t = tagSceneTgt(tgt), key = String(tgt.frame);
+        if (t.mf) return (t.mf._sceneSel && t.mf._sceneSel[key]) || '';
+        if (t.sp) return (t.sp._sceneSel && t.sp._sceneSel[key]) || '';
+        var segNode = tagSegNode(tgt.seg);
+        return (segNode && segNode._sceneSel) || '';
+    }
+    function pickTagScene(tgt, pending) {
+        if (!window.ASSETS_UI) { toast('资产库模块未加载', true); return Promise.resolve(pending || ''); }
+        var sgId = S.meta.sceneGroupRef;
+        if (!sgId) { toast('先在工程设置里绑定场景组', true); return Promise.resolve(pending || ''); }
+        return window.ASSETS_UI.pickScene({ groupId: sgId, current: pending || '', allowClear: true }).then(function (r) {
+            if (!r) return pending || '';
+            return r.name == null ? '' : r.name;
+        });
+    }
+    function saveTagScene(tgt, nm) {
+        var t = tagSceneTgt(tgt), key = String(tgt.frame), changed = false;
+        nm = nm || '';
+        if (t.mf) {
+            var o = (t.mf._sceneSel && t.mf._sceneSel[key]) || '';
+            if (o !== nm) { if (nm) { if (!t.mf._sceneSel) t.mf._sceneSel = {}; t.mf._sceneSel[key] = nm; } else if (t.mf._sceneSel) { delete t.mf._sceneSel[key]; if (!Object.keys(t.mf._sceneSel).length) delete t.mf._sceneSel; } changed = true; }
+        } else if (t.sp) {
+            var o2 = (t.sp._sceneSel && t.sp._sceneSel[key]) || '';
+            if (o2 !== nm) { if (nm) { if (!t.sp._sceneSel) t.sp._sceneSel = {}; t.sp._sceneSel[key] = nm; } else if (t.sp._sceneSel) { delete t.sp._sceneSel[key]; if (!Object.keys(t.sp._sceneSel).length) delete t.sp._sceneSel; } changed = true; }
+        } else {
+            /* 段级：与 openSegTagEditor 的 segNode 同一个节点（type=char_ref 且无 at）。
+             * 这里绝不过 L.upsertSegCharRef——它会把 chars 重置成 []，抹掉该段已打的角色。 */
+            var segNode = tagSegNode(tgt.seg);
+            if (nm) {
+                if (!segNode) { segNode = { id: 'cr-' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), type: 'char_ref', seg: tgt.seg, chars: [] }; S.marks.marks.push(segNode); }
+                if (segNode._sceneSel !== nm) { segNode._sceneSel = nm; changed = true; }
+            } else if (segNode && segNode._sceneSel != null) { delete segNode._sceneSel; changed = true; }
+        }
+        if (changed) saveAll(false);
+        dlog('tag: scene saved seg=' + tgt.seg + ' frame=' + tgt.frame + ' kind=' + tgt.kind + ' scene=' + (nm || '(none)') + ' changed=' + changed);
     }
 
     /* ---------- 步进 ---------- */

@@ -1684,6 +1684,8 @@
         /* v53t：tagMode 仅从视频工程进入——退出回视频页（avPage 一直 open，关掉
          * img page 自然露出）；不开 pjPage（那是图片工程 back() 的路由） */
         if (ok && tm.onDone) tm.onDone(entries);
+        /* v142：场景随「确认」一起落盘（老板 09:00：结束后给个属性）。取消分支不调用。 */
+        if (ok && tm.onSceneSave) { try { tm.onSceneSave(tm.scene || ''); } catch (eSc) { dlog('tag: scene save ERR ' + (eSc && eSc.message || eSc)); } }
         if (!ok && tm.onCancel) tm.onCancel();
     }
 
@@ -1728,10 +1730,16 @@
         /* v140：打标页场景入口与清除打标并排，不依赖被遮挡的播放器浮层。 */
         if (tm.onScene) {
             var gScene = el('div', 'img-grp');
-            gScene.appendChild(el('span', null, '场景图'));
+            var label = function () { return tm.scene ? ('场景：' + tm.scene) : '场景图'; };
+            var gSceneTxt = el('span', null, label());
+            gScene.appendChild(gSceneTxt); gScene.txt = gSceneTxt;
             gScene.addEventListener('click', function () {
-                dlog('tag: scene picker clicked seg=' + tm.seg + ' frame=' + tm.frame);
-                tm.onScene();
+                dlog('tag: scene picker clicked seg=' + tm.seg + ' frame=' + tm.frame + ' pending=' + (tm.scene || ''));
+                Promise.resolve().then(function () { return tm.onScene(tm.scene); }).then(function (nm) {
+                    tm.scene = (typeof nm === 'string') ? nm : (tm.scene || '');
+                    gScene.txt.textContent = label();
+                    dlog('tag: scene pending=' + (tm.scene || '(none)'));
+                }).catch(function (eS) { dlog('tag: scene pick ERR ' + (eS && eS.message || eS)); });
             });
             okBar.appendChild(gScene);
         }
@@ -1997,6 +2005,10 @@
                 existing: ctx.existing || null, cards: ctx.cards,
                 onDone: ctx.onDone, onCancel: ctx.onCancel, onClear: ctx.onClear || null,
                 onScene: ctx.onScene || null,
+                /* v142：场景是本次打标的属性——选了先记在这，点「确认」才交给 onSceneSave 落盘；
+                 * 「取消」整页丢弃。初值 = 打标页打开时 av-ui 传入的已保存场景。 */
+                scene: (typeof ctx.scene === 'string' ? ctx.scene : ''),
+                onSceneSave: typeof ctx.onSceneSave === 'function' ? ctx.onSceneSave : null,
                 enabled: (ctx.existing && ctx.existing.chars || []).map(function (c) { return c.cardId; }),
                 orig: {}, dest: {}
             };
