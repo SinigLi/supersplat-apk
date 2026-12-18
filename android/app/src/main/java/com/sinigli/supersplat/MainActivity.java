@@ -15,8 +15,6 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MediaServerPlugin.class);
         // v68: 10bit H.264 素材本机转码（ffmpeg-kit + MediaCodec）
         registerPlugin(MediaTranscodePlugin.class);
-        // v142: 键盘高度探针（IME insets → 页面 CSS 变量）
-        registerPlugin(KeyboardInsetPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

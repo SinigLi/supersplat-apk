@@ -14,21 +14,10 @@
  * 底部抽屉 position:fixed 不感知键盘——监听 visualViewport，键盘弹起时把 body 打上
  * .kb-open + CSS 变量 --kb-h，抽屉整体上移。Android WebView(138) 支持 visualViewport。 */
 (function(){
-  /* v142：原生 IME 高度（KeyboardInset 插件 watch 推送；px → CSS px 用 devicePixelRatio 换算）。
-   * 没有 cap 监听时为 -1 = 不可用，退回 visualViewport / resize 信号。 */
-  var kbNative=-1;
   function kbApply(){
     try{
       var vv=window.visualViewport;
-      var ih=window.innerHeight||0;
-      var kbVV=Math.max(0,ih-(vv?vv.height:ih));
-      /* 窗口高度 vs 布局视口高度：adjustResize 生效时两者差就是键盘高度 */
-      var doc=window.document&&document.documentElement;
-      var kbWin=doc?Math.max(0,(doc.clientHeight||0)-ih):0;
-      var dpr=window.devicePixelRatio||1;
-      var kbNat=kbNative>=0?Math.round(kbNative/dpr):0;
-      var kb=Math.max(kbVV,kbWin,kbNat);
-      dlogKb('sig vv='+Math.round(kbVV)+' win='+Math.round(kbWin)+' nat='+Math.round(kbNat)+' dpr='+dpr);
+      var kb=Math.max(0,(window.innerHeight||0)-(vv?vv.height:window.innerHeight));
       if(kb>60){document.body.classList.add('kb-open');document.documentElement.style.setProperty('--kb-h',Math.ceil(kb)+'px');}
       else{document.body.classList.remove('kb-open');document.documentElement.style.setProperty('--kb-h','0px');}
       var active=document.activeElement;
@@ -43,14 +32,6 @@
   if(window.__kbLiftInit)return;window.__kbLiftInit=true;
   function dlogKb(msg){try{var p=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.DebugLog;if(p&&p.append)p.append({text:'[kb] '+msg});}catch(e){}}
   if(window.visualViewport){window.visualViewport.addEventListener('resize',kbApply);window.visualViewport.addEventListener('scroll',kbApply);}
-  /* v142：原生信号（KeyboardInset.watch → notifyListeners('keyboardHeight')）。可用时优先。 */
-  try{
-    var capKb=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.KeyboardInset;
-    if(capKb&&capKb.watch){
-      capKb.watch().then(function(){return capKb.ime();}).then(function(r){if(r&&typeof r.height==='number'){kbNative=r.height;kbApply();}}).catch(function(){});
-      if(capKb.addListener)capKb.addListener('keyboardHeight',function(ev){var h=ev&&ev.height;if(typeof h==='number'){kbNative=h;kbApply();}});
-    }
-  }catch(eKb){}
   document.addEventListener('focusin',function(ev){if(ev.target&&/^(INPUT|TEXTAREA)$/.test(ev.target.tagName)){dlogKb('focus '+ev.target.tagName);setTimeout(kbApply,100);setTimeout(kbApply,350);}});
   window.addEventListener('resize',kbApply);
   kbApply();
