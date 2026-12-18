@@ -1365,6 +1365,9 @@ function hasMerge(seg) {
          * 存 marks 节点内部态 _sceneSel（段字符串）；导出时 av-store 写 node.scene（帧0）
          * 或点级（后续批次接点级 UI）。未设不写；清除 = 删字段（TC-930 反向）。 */
         var secScene = el('div', 'avs-sec');
+        /* v149 老板 12-18 21:44：音频工程没有任何场景概念——区块不渲染，也不落 _sceneSel。 */
+        var isAudioSeg = !!(S.meta && S.meta.mode === 'audio');
+        if (isAudioSeg) secScene.style.display = 'none';
         secScene.appendChild(el('div', 'avs-lab', '🏞 场景（本段）'));
         var sceneSel = document.createElement('select');
         sceneSel.style.cssText = langSel.style.cssText;
@@ -1372,7 +1375,7 @@ function hasMerge(seg) {
         oS0.value = ''; oS0.textContent = '— 未单独设置（用工程默认）—';
         sceneSel.appendChild(oS0);
         var sceneOpts = (function () {
-            if (!window.ASSETS || !S.meta.sceneGroupRef) return [];
+            if (isAudioSeg || !window.ASSETS || !S.meta.sceneGroupRef) return [];
             return window.ASSETS.sceneOptions ? window.ASSETS.sceneOptions(S.meta.sceneGroupRef) : [];
         })();
         sceneOpts.forEach(function (nm) {
@@ -1388,12 +1391,13 @@ function hasMerge(seg) {
         sceneSel.value = segNode._sceneSel || '';
         sceneSel.addEventListener('change', function () {
             var v = sceneSel.value;
+            if (isAudioSeg) return;   /* v149：音频工程不落场景字段 */
             if (v) segNode._sceneSel = v; else delete segNode._sceneSel;
             saveAll(false);
             toast(v ? ('段场景：' + v) : '已恢复工程默认');
         });
         secScene.appendChild(sceneSel);
-        body.appendChild(secScene);
+        if (!isAudioSeg) body.appendChild(secScene);
 
         /* ---- 区间选择 ---- */
         var secA = el('div', 'avs-sec');
@@ -4228,8 +4232,53 @@ function hasMerge(seg) {
         (S.marks && S.marks.marks || []).forEach(function (m) {
             if (m.type !== "char_ref") return;
             (m.chars || []).forEach(function (c) { if (c.name) names[c.name] = true; });
+            /* v149 老板 12-18 21:44：音频工程的说话人是区间级（ranges[].name，说话人页选），
+             * 不在顶层 chars[] 里——此前只读 chars[]，音频工程取名恒为空，角色音频一个都带不出去。 */
+            (m.ranges || []).forEach(function (r) { if (r && r.name) names[r.name] = true; });
         });
         return Object.keys(names);
+    }
+
+    /* v149 老板 12-18 21:44：音频工程导出 = marks.json + 绑定角色的参考音频，仅此而已。
+     * 不打角色图片、不打 charcards.json、不打场景（场景是视频工程的概念）。
+     * 音频落 chars_full/<角色名>.<mp3|wav>，与 PC voice_replace.resolve_char_audio 同目录同主名，
+     * 文件主名 = 角色原名原样（不是 CC.safeFileName）：PC resolve_char_audio 用 norm_text(name)
+     * （仅 NFC + 去首尾空白）拼 <原名>.wav|.mp3 找文件，json 里 chars[].name 也是原名；
+     * 用 safeFileName 会把空格/斜杠换成 _，PC 就找不到。只拒绝路径分隔符（防 zip slip）。 */
+    function audioEntryName(name) {
+        var s = String(name == null ? '' : name).replace(/^[\s\u3000]+|[\s\u3000]+$/g, '');
+        return { ok: !/[\\/:*?"<>|\u0000-\u001f]/.test(s) && s !== '.' && s !== '..', name: s };
+    }
+    async function buildAudioEntries(names) {
+        var gid = S.meta && S.meta.charGroupRef;
+        if (!gid || !names.length || !window.ASSETS || !window.ASSETS.auAll) return null;
+        var data = window.CCG ? window.CCG.get(gid) : null;
+        if (!data || !data.cards) return null;
+        var want = {};
+        names.forEach(function (n) { want[n] = true; });
+        var byName = {};
+        data.cards.forEach(function (c) { if (want[c.name]) byName[c.name] = c.id; });
+        if (!Object.keys(byName).length) return null;
+        var aus = await window.ASSETS.auAll(gid);
+        var entries = {};
+        var count = 0;
+        var missing = [];
+        var unsafe = [];
+        Object.keys(byName).forEach(function (nm) {
+            var rec = aus && aus[byName[nm]];
+            if (!rec || !rec.bytes) { missing.push(nm); return; }
+            var fn = audioEntryName(nm);
+            if (!fn.ok) { unsafe.push(nm); return; }
+            var ext = rec.ext || (/\.(mp3|wav)$/i.exec(rec.name || '') || [])[1] || 'mp3';
+            ext = String(ext).toLowerCase().replace(/^\./, '');
+            entries['chars_full/' + fn.name + '.' + ext] = new Uint8Array(rec.bytes);
+            count++;
+        });
+        dlog('export: audio entries=' + count + ' missing=' + missing.length +
+            (missing.length ? ' [' + missing.slice(0, 3).join('、') + (missing.length > 3 ? ' 等' : '') + ']' : '') +
+            (unsafe.length ? ' unsafeName=' + unsafe.length : ''));
+        if (unsafe.length) toast('有 ' + unsafe.length + ' 个角色名含路径字符，参考音频未打包', true);
+        return { entries: entries, count: count, missing: missing, unsafe: unsafe, wanted: Object.keys(byName).length };
     }
 
     async function buildCharGroupEntries(names) {
@@ -4334,8 +4383,22 @@ function hasMerge(seg) {
         var sp = savePlug();
         if (window.Prog) window.Prog.show('导出打标包…');
         var refNames = refCharNames();
+        var isAudioMode = !!(S.meta && S.meta.mode === 'audio');
         var groupPack = null;
-        if (refNames.length) {
+        var audioPack = null;
+        if (isAudioMode) {
+            /* v149 老板 12-18 21:44：音频工程只带角色音频，不打角色图片/卡组包/场景 */
+            if (refNames.length) {
+                await mark('audio pack start', 'names=' + refNames.length);
+                try { audioPack = await buildAudioEntries(refNames); }
+                catch (eA) { dlog("export: audio pack ERR " + (eA && (eA.stack || eA.message) || eA)); }
+                if (audioPack) {
+                    var ae = 0;
+                    Object.keys(audioPack.entries).forEach(function (k) { ae += audioPack.entries[k].length; });
+                    await mark('audio pack done', 'audios=' + audioPack.count + '/' + audioPack.wanted + ' bytes=' + mb(ae));
+                }
+            }
+        } else if (refNames.length) {
             await mark('char group pack start', 'names=' + refNames.length);
             try { groupPack = await buildCharGroupEntries(refNames); }
             catch (e) { dlog("export: chargroup pack ERR " + (e && (e.stack || e.message) || e)); }
@@ -4349,15 +4412,17 @@ function hasMerge(seg) {
         /* v139 ③：场景打包（老板 22:47：视频导出没带场景）——工程设置里绑了场景组就随包带出
          * scenes.json + scenes/<名>.<ext>，与 3D 导出（projects-ui F-09）同构。读不到不阻塞导出。 */
         var scenePack = null;
-        if (S.meta && S.meta.sceneGroupRef && window.ASSETS && window.ASSETS.sceneExportPlan) {
+        /* v149：仅视频工程。音频工程没有场景概念（老板 12-18 21:44），meta 残留 sceneGroupRef 也不打。 */
+        if (!isAudioMode && S.meta && S.meta.sceneGroupRef && window.ASSETS && window.ASSETS.sceneExportPlan) {
             try {
                 var _sp = await window.ASSETS.sceneExportPlan(S.meta.sceneGroupRef);
                 if (_sp && _sp.ok && _sp.images && _sp.images.length) scenePack = _sp;
                 dlog('export: scene pack gid=' + S.meta.sceneGroupRef + ' imgs=' + (_sp && _sp.images ? _sp.images.length : 0));
             } catch (eSp) { dlog('export: scene pack ERR ' + (eSp && eSp.message || eSp)); }
         }
-        var needZip = maskCount > 0 || !!groupPack || !!scenePack;
-        if (window.Prog) window.Prog.set(0.86, groupPack ? ('卡绋 ' + groupPack.count + ' 觇色') : '编码　');
+        var needZip = maskCount > 0 || !!groupPack || !!scenePack || !!(audioPack && audioPack.count);
+        if (window.Prog) window.Prog.set(0.86, groupPack ? ('卡组 ' + groupPack.count + ' 角色')
+            : (audioPack ? ('音频 ' + audioPack.count + ' 条') : '编码　'));
         /* F-12：导出文件名按模式区分（音频 marks-audio-，视频 marks-），互不覆盖 */
         var name = 'marks-' + (S.meta && S.meta.mode === 'audio' ? 'audio-' : '') +
             S.project.replace(/[\\/:*?"<>|]/g, '_') + '-' +
@@ -4378,6 +4443,10 @@ function hasMerge(seg) {
             if (groupPack) {
                 Object.keys(groupPack.entries).forEach(function (k) { entries[k] = groupPack.entries[k]; });
                 groupCount = groupPack.count;
+            }
+            /* v149：音频工程的角色参考音频条目（仅 chars_full/<名>.<mp3|wav>，无图片无卡组包） */
+            if (audioPack) {
+                Object.keys(audioPack.entries).forEach(function (k) { entries[k] = audioPack.entries[k]; });
             }
             var entBytes = 0;
             Object.keys(entries).forEach(function (k) { entBytes += entries[k].length; });
@@ -4487,7 +4556,7 @@ function hasMerge(seg) {
             S.meta = L.loadMeta(projectName) || L.emptyMeta(projectName, 'video');
             S.marks = L.loadMarks(projectName);
             /* v147：打开工程时检测该组图名改名，确认后批量更新默认/段/点引用。 */
-            if (window.SceneRenameSync) {
+            if (window.SceneRenameSync && S.meta && S.meta.mode !== 'audio') {   /* v149：仅视频工程 */
                 window.SceneRenameSync.video(projectName, S.meta, S.marks, function (meta, marks) {
                     L.saveMeta(meta);
                     L.saveMarks(projectName, marks);

@@ -40,7 +40,7 @@ ok('打标页场景入口保留', /onScene: function \(pending\)/.test(av));
 /* ---------- ③ 视频导出带场景 ---------- */
 console.log('[③] 视频导出未打包场景');
 ok('导出链读取 sceneGroupRef 调 sceneExportPlan', /S\.meta\.sceneGroupRef && window\.ASSETS && window\.ASSETS\.sceneExportPlan/.test(av));
-ok('needZip 纳入场景（无遮罩但绑了场景组也出 zip）', /var needZip = maskCount > 0 \|\| !!groupPack \|\| !!scenePack;/.test(av), '旧代码 needZip 不含 scenePack');
+ok('needZip 纳入场景（无遮罩但绑了场景组也出 zip）', /var needZip = maskCount > 0 \|\| !!groupPack \|\| !!scenePack \|\| !!\(audioPack && audioPack\.count\);/.test(av), '旧代码 needZip 不含 scenePack');
 ok('scenes.json 进包', /entries\['scenes\.json'\] = new TextEncoder\(\)\.encode\(JSON\.stringify\(scenePack\.json, null, 2\)\);/.test(av));
 ok('scenes/<名>.<ext> 进包', /entries\['scenes\/' \+ im\.name \+ '\.' \+ im\.ext\] = im\.u8;/, '场景图条目缺失');
 ok('路径与 3D 导出（projects-ui F-09）同构', /entries\['scenes\/' \+ im\.name \+ '\.' \+ im\.ext\] = im\.u8;/.test(pui));

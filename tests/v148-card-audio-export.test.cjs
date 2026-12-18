@@ -51,7 +51,7 @@ async function run(src) {
   ok(typeof now.safeName === 'function', 'CC naming helper extractable');
   ok(!/function safeFileName\(/.test(old.body) && /safeFileName\(cd\.name\)/.test(old.body), 'v147 had bare undefined call');
   ok(/function safeFileName\(/.test(cg) && /window\.CC\.safeFileName\(n\)/.test(cg), 'v148 delegates to CC.safeFileName');
-  ok(index.includes('cardgroups-ui.js?v=148'), 'cache key v148');
+  ok(index.includes('cardgroups-ui.js?v=149'), 'cache key v148');
   /* 直接核对生产源码片段：旧 v147 无局部定义必 ReferenceError；新 v148 的 IIFE 内有 helper。 */
   const normalized = ['张三 李四','A/B','甲:乙'].map(x => now.safeName(x));
   ok(normalized.every(x => !/[\\/:*?"<>|\s]/.test(x)), 'filenames normalized to CC rule');
@@ -65,8 +65,11 @@ async function run(src) {
   vm.runInContext(outer + '\n' + snippet, env);
   const keys = Object.keys(env.entries);
   ok(keys.length === 3, '3 bound audio bytes emitted');
-  ok(keys.every(k => /^chars_full\/[^/]+\.(mp3|wav)$/.test(k)), 'audio path is chars_full/<safe>.<ext>');
-  ok(keys[0].startsWith('chars_full/' + now.safeName(cards[0].name)), 'audio filename exactly matches image naming');
+  ok(keys.every(k => /^chars_full\/[^/]+\.(mp3|wav)$/.test(k)), 'audio path is chars_full/<name>.<ext>');
+  /* v149 契约修正：音频主名 = 角色原名原样（PC resolve_char_audio 按 norm_text(name) 找文件），
+   * 不再要求与图片同用 safeFileName。图片名仍走 CC 规则（后缀不同，不冲突）。 */
+  ok(keys.includes('chars_full/' + cards[0].name + '.mp3'), 'audio filename = raw card name (PC contract), not CC.safeFileName');
+  ok(keys.includes('chars_full/' + cards[1].name + '.wav'), 'wav suffix preserved');
   ok(Buffer.from(env.entries[keys[1]]).equals(Buffer.from(records.c1.bytes)), 'audio bytes unchanged');
   console.log('V148 PASS ' + n + '/' + n);
 })().catch(e => { console.error(e); process.exit(1); });

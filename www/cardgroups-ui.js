@@ -70,6 +70,13 @@
         if (window.CC && typeof window.CC.safeFileName === 'function') return window.CC.safeFileName(n);
         return String(n == null ? '' : n).replace(/[\\/:*?"<>|\s]+/g, '_') || 'unnamed';
     }
+    /* v149：音频文件主名 = 角色原名原样（图片仍走 safeFileName，两者不冲突：后缀不同）。
+     * PC resolve_char_audio 按 norm_text(name) + ".wav|.mp3" 找文件，只 NFC + 去首尾空白；
+     * 用 safeFileName 会把空格/斜杠换成 _，PC 找不到。只拒绝路径分隔符（防 zip slip）。 */
+    function audioFileName(n) {
+        var s = String(n == null ? '' : n).replace(/^[\s\u3000]+|[\s\u3000]+$/g, '');
+        return { ok: !/[\\/:*?"<>|\u0000-\u001f]/.test(s) && s !== '.' && s !== '..', name: s };
+    }
 
     /* ---- 样式（v59 移动端规范：sheet 抽屉/大触控目标/卡片化） ---- */
     var css = document.createElement('style');
@@ -594,8 +601,11 @@
                     var ext = rec.ext || (/\.(mp3|wav)$/i.exec(rec.name || '') || [])[1] || 'mp3';
                     /* v136 老板指令：音频直接落 chars_full/<角色名>.<原后缀>——与 PC 音频替换链
                      * resolve_char_audio 找的 chars_full/<名>.<wav|mp3> 同目录同主名，解包即用零手工。
-                     * 与原图 <名>.png 不同后缀不冲突。v147：audio/ 旧目录彻底废弃，导出/导入都只认 chars_full/。 */
-                    entries['chars_full/' + safeFileName(cd.name) + '.' + ext] = new Uint8Array(rec.bytes);
+                     * 与原图 <名>.png 不同后缀不冲突。v147：audio/ 旧目录彻底废弃，导出/导入都只认 chars_full/。
+                     * v149：主名用 audioFileName（原名原样），不再用 safeFileName——见上方说明。 */
+                    var fn = audioFileName(cd.name);
+                    if (!fn.ok) { dlog('export: audio name unsafe card=' + cid); return; }
+                    entries['chars_full/' + fn.name + '.' + ext] = new Uint8Array(rec.bytes);
                 });
                 dlog('export: audio entries=' + Object.keys(entries).filter(function (k) { return /^chars_full\/[^/]+\.(mp3|wav)$/i.test(k); }).length);
                 goExport();

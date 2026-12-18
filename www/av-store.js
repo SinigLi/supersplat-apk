@@ -349,7 +349,7 @@
                 /* v142：段级场景提升。UI（av-ui 段标记弹层 / 打标页普通帧）把段场景写在段级 char_ref
                  * （无 at）的 _sceneSel 上，但 v134 的导出只读 node._sceneSel——从没人写，段级场景一直进不了导出。
                  * 这里补上提升；带 at 的帧级 char_ref 不算段级。无 _sceneSel 时零输出差异。 */
-                if (m.at == null && m._sceneSel && !node._sceneSel) node._sceneSel = m._sceneSel;
+                if (meta.mode !== 'audio' && m.at == null && m._sceneSel && !node._sceneSel) node._sceneSel = m._sceneSel;
                 return;
             }
             if (m.type === 'split') {
@@ -448,13 +448,14 @@
  * 未设不写；写完清内部键（TC-930 反向纪律：清空即删字段不留痕）。
  * merge_prev 段（视频）首帧语义不变，段级场景照写（覆盖链：点 > 段 > 工程 > 无）。 */
 order.forEach(function (node) {
+    /* v149：音频工程不写段级/点级 scene（视频专属字段）。内部键照常清掉。 */
     if (node._sceneSel != null) {
-        if (node._sceneSel) node.scene = node._sceneSel;
+        if (node._sceneSel && meta.mode !== 'audio') node.scene = node._sceneSel;
         delete node._sceneSel;
     }
     (node.points || []).forEach(function (pt) {
         if (pt._sceneSel != null) {
-            if (pt._sceneSel) pt.scene = pt._sceneSel;
+            if (pt._sceneSel && meta.mode !== 'audio') pt.scene = pt._sceneSel;
             delete pt._sceneSel;
         }
     });
@@ -524,7 +525,9 @@ order.forEach(function (node) {
         /* v134 MYT-0012 R1：场景三层导出（未设不写，同 merge_prev 纪律）。
          * 顶层 scene_group = 绑定的场景组名；顶层 scene = 工程默认图名。
          * 段级/点级 scene 由打标链路写进 node/point（见 mountChars 后的 sceneMount）。 */
-        if (meta.sceneGroupRef && window.ASSETS) {
+        /* v149 老板 12-18 21:44：音频工程没有任何场景概念——仅视频工程写 scene_group/scene。
+         * meta 里残留的 sceneGroupRef/sceneDefault（历史数据）在音频模式下不输出。 */
+        if (meta.mode !== 'audio' && meta.sceneGroupRef && window.ASSETS) {
             var sgName = window.ASSETS.nameOf(meta.sceneGroupRef);
             if (sgName) outDoc.scene_group = sgName;
             if (meta.sceneDefault) outDoc.scene = meta.sceneDefault;
