@@ -4260,13 +4260,42 @@ function hasMerge(seg) {
         data.cards.forEach(function (c) { if (want[c.name]) byName[c.name] = c.id; });
         if (!Object.keys(byName).length) return null;
         var aus = await window.ASSETS.auAll(gid);
+        /* 当前组的角色缺音频时，查找本机其他卡组唯一的同名角色音频。
+         * 不改工程绑定；多来源同名则拒绝自动取用。 */
+        var alt = {};
+        var unresolved = Object.keys(byName).filter(function (nm) { return !aus || !aus[byName[nm]] || !aus[byName[nm]].bytes; });
+        if (unresolved.length && window.CCG && window.CCG.list) {
+            var other = window.CCG.list() || [];
+            for (var oi = 0; oi < other.length; oi++) {
+                var og = other[oi];
+                if (!og || og.id === gid || !og.data || !og.data.cards) continue;
+                var matches = og.data.cards.filter(function (c) { return unresolved.indexOf(c.name) !== -1; });
+                if (!matches.length) continue;
+                var oa = await window.ASSETS.auAll(og.id);
+                matches.forEach(function (c) {
+                    if (!oa || !oa[c.id] || !oa[c.id].bytes) return;
+                    if (!alt[c.name]) alt[c.name] = [];
+                    alt[c.name].push({ rec: oa[c.id], group: og.name || og.id });
+                });
+            }
+        }
         var entries = {};
         var count = 0;
         var missing = [];
         var unsafe = [];
         Object.keys(byName).forEach(function (nm) {
             var rec = aus && aus[byName[nm]];
-            if (!rec || !rec.bytes) { missing.push(nm); return; }
+            if (!rec || !rec.bytes) {
+                var candidates = alt[nm] || [];
+                if (candidates.length === 1) {
+                    rec = candidates[0].rec;
+                    dlog('export: audio fallback name=' + nm + ' group=' + candidates[0].group);
+                } else {
+                    missing.push(nm);
+                    if (candidates.length > 1) dlog('export: audio ambiguous name=' + nm + ' groups=' + candidates.length);
+                    return;
+                }
+            }
             var fn = audioEntryName(nm);
             if (!fn.ok) { unsafe.push(nm); return; }
             var ext = rec.ext || (/\.(mp3|wav)$/i.exec(rec.name || '') || [])[1] || 'mp3';
@@ -4420,6 +4449,14 @@ function hasMerge(seg) {
                 dlog('export: scene pack gid=' + S.meta.sceneGroupRef + ' imgs=' + (_sp && _sp.images ? _sp.images.length : 0));
             } catch (eSp) { dlog('export: scene pack ERR ' + (eSp && eSp.message || eSp)); }
         }
+        /* 音频工程不允许静默降级成裸 JSON：本机缺音频或多组同名歧义时，提示修复绑定。 */
+        if (isAudioMode && (!refNames.length || !audioPack || audioPack.count !== refNames.length || audioPack.unsafe.length)) {
+            dlog('export: audio blocked missing=' + (audioPack ? audioPack.missing.join('、') : refNames.join('、')) +
+                ' unsafe=' + (audioPack ? audioPack.unsafe.join('、') : '') + ' names=' + refNames.length);
+            if (window.Prog) window.Prog.hide();
+            toast('音频导出已停止：角色或参考音频缺失/名字不合法。请在角色卡库确认音频及工程绑定的卡组，再重试', true);
+            return;
+        }
         var needZip = maskCount > 0 || !!groupPack || !!scenePack || !!(audioPack && audioPack.count);
         if (window.Prog) window.Prog.set(0.86, groupPack ? ('卡组 ' + groupPack.count + ' 角色')
             : (audioPack ? ('音频 ' + audioPack.count + ' 条') : '编码　'));
@@ -4431,7 +4468,8 @@ function hasMerge(seg) {
         /* v53：有遮罩 → fflate zip（marks.json + masks/*.png）；无遮罩 → 裸 JSON（原链路） */
         if (needZip) {
             if (!window.fflate) { toast('fflate 未加载，无法打包遮罩', true); return; }
-            var entries = { 'marks.json': window.fflate.strToU8(text) };
+            var entries = {};
+            entries[isAudioMode ? 'marks-audio.json' : 'marks.json'] = window.fflate.strToU8(text);
             Object.keys(resolved.pngByPath).forEach(function (p) { entries[p] = resolved.pngByPath[p]; });
             /* v139 ③：场景条目进包（scenes.json + scenes/），与 3D F-09 完全同构 */
             if (scenePack) {

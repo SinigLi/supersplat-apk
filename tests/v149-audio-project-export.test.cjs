@@ -1,6 +1,6 @@
 'use strict';
 /* v149 音频工程导出契约（老板 2026-12-18 21:44 裁定）：
- *   音频工程 = marks.json + 绑定角色的参考音频（chars_full/<名>.<mp3|wav>），仅此而已。
+ *   音频工程 = marks-audio.json + 绑定角色的参考音频（chars_full/<名>.<mp3|wav>），仅此而已。
  *   不打角色图片、不打 charcards.json、不打场景（场景是视频工程的概念）。
  * 在 VM 里加载真正的 av-ui.js / av-store.js 片段，不复制实现。v148 旧代码必失败。 */
 const fs = require('fs');
@@ -29,7 +29,7 @@ const NEW = {
   refNames: slice(ui, 'function refCharNames()', '/* v149 老板 12-18 21:44：音频工程导出'),
   buildAudio: slice(ui, 'function audioEntryName(name)', 'async function buildCharGroupEntries(names)'),
   exportLogic: slice(ui, 'var refNames = refCharNames();', 'var needZip = maskCount > 0'),
-  zipEntries: slice(ui, "var entries = { 'marks.json': window.fflate.strToU8(text) };", 'var entBytes = 0;'),
+  zipEntries: slice(ui, 'var entries = {};\n            entries[isAudioMode', 'var entBytes = 0;'),
   storeExport: store,
 };
 const OLD = {
@@ -162,7 +162,7 @@ function makeEnv(srcSet, opts) {
   const rV = await runExport(NEW, 'video');
   ok(rV.isAudioMode === false && rV.calls.videoPack === 1 && !rV.calls.audio, 'video project still takes the char-group branch, never the audio branch');
 
-  /* ===== 4. zip 条目：音频工程的 zip 只有 marks.json + chars_full 音频 ===== */
+  /* ===== 4. zip 条目：音频工程的 zip 只有 marks-audio.json + chars_full 音频 ===== */
   {
     const ctx = makeEnv(NEW);
     const window = ctx.window;
@@ -170,10 +170,10 @@ function makeEnv(srcSet, opts) {
     const scenePack = null, groupPack = null;
     const audioPack = { entries: { 'chars_full/claude-佐仓杏子-战斗形态-定稿.mp3': new Uint8Array([1, 2, 3, 4]) }, count: 1 };
     /* strict 模式下 eval 有独立作用域，var 不会外泄；用 Function 构造器显式返回 entries */
-    const zipFn = new Function('window', 'text', 'resolved', 'scenePack', 'groupPack', 'audioPack', 'dlog', NEW.zipEntries + '\nreturn entries;');
-    const entries = zipFn(window, text, resolved, scenePack, groupPack, audioPack, () => {});
+    const zipFn = new Function('window', 'text', 'resolved', 'scenePack', 'groupPack', 'audioPack', 'dlog', 'isAudioMode', NEW.zipEntries + '\nreturn entries;');
+    const entries = zipFn(window, text, resolved, scenePack, groupPack, audioPack, () => {}, true);
     const ks = Object.keys(entries);
-    ok(ks.length === 2 && ks.includes('marks.json'), 'audio zip = marks.json + audio only');
+    ok(ks.length === 2 && ks.includes('marks-audio.json'), 'audio zip = marks-audio.json + audio only');
     ok(ks.includes('chars_full/claude-佐仓杏子-战斗形态-定稿.mp3'), 'audio entry merged into zip');
     ok(!ks.some((k) => k.startsWith('chars/') || k.startsWith('scenes/') || k === 'charcards.json'), 'no images / scenes.json / charcards.json in audio zip');
   }
@@ -231,6 +231,6 @@ function makeEnv(srcSet, opts) {
   ok(/if \(isAudioMode\) \{\s*\/\* v149 老板 12-18 21:44：音频工程只带角色音频/.test(ui), 'export orchestration splits audio/video');
   ok(/function audioEntryName\(name\)/.test(ui) && /function audioFileName\(n\)/.test(cg), 'raw-name helper exists in both av-ui (project export) and cardgroups-ui (card-group export)');
   ok(!/safeFileName\(nm\)|safe\(nm\)/.test(ui) && !/safeFileName\(cd\.name\) \+ '\.' \+ ext/.test(cg), 'no safeFileName left on the audio path (PC contract)');
-  ok(/cardgroups-ui\.js\?v=149/.test(index) && /av-ui\.js\?v=149/.test(index) && /av-store\.js\?v=149/.test(index), 'cache keys: av-ui/av-store/cardgroups-ui bumped to v149');
+  ok(/cardgroups-ui\.js\?v=149/.test(index) && /av-ui\.js\?v=150/.test(index) && /av-store\.js\?v=149/.test(index), 'cache keys: av-ui v150; av-store/cardgroups-ui v149');
   console.log('V149 PASS ' + n + '/' + n);
 })().catch((e) => { console.error(e); process.exit(1); });
