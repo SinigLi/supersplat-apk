@@ -63,6 +63,13 @@
         document.body.appendChild(t);
         setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 2600);
     }
+    /* v148 修复：本文件此前裸调用 safeFileName()，但该函数只存在于 charcards.js / assets-ui.js 的 IIFE 内部，
+     * 严格模式下直接 ReferenceError → 导出时音频分支整段抛错被 catch，zip 里没有音频条目（老板 12-18 20:49 真机日志）。
+     * 优先复用 CC.safeFileName（与 chars_full 图片名必须完全同规则，否则音频与原图对不上、PC 侧 resolve_char_audio 也认不到）。 */
+    function safeFileName(n) {
+        if (window.CC && typeof window.CC.safeFileName === 'function') return window.CC.safeFileName(n);
+        return String(n == null ? '' : n).replace(/[\\/:*?"<>|\s]+/g, '_') || 'unnamed';
+    }
 
     /* ---- 样式（v59 移动端规范：sheet 抽屉/大触控目标/卡片化） ---- */
     var css = document.createElement('style');
