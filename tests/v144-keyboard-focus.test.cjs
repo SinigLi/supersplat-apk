@@ -16,6 +16,7 @@ active=input;listeners.focusin({target:input});assert(classes.has('kb-focus-safe
 active=sheet;listeners.focusout();while(queued.length)queued.shift()();assert(!classes.has('kb-focus-safe'));
 active={tagName:'TEXTAREA',closest:(s)=>s.includes('.ast-sheet')?{}:null,scrollIntoView:()=>{}};listeners.focusin({target:active});assert(classes.has('kb-focus-safe'));
 assert(cg.includes('.kb-focus-safe .cgm-sheet.open')&&ast.includes('.kb-focus-safe .ast-sheet.open'));
-assert(html.includes('cardgroups-ui.js?v=144')&&html.includes('assets-ui.js?v=144'));
+/* 缓存键断言：只看有没有引用这两个文件，不锁版本号（v147 起版本会继续涨） */
+assert(/cardgroups-ui\.js\?v=[\w.]+/.test(html) && /assets-ui\.js\?v=[\w.]+/.test(html));
 assert(!/KeyboardInset|kbNative|adjustResize/.test(block));
 console.log('v144 focus-safe keyboard: PASS');

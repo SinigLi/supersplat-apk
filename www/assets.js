@@ -50,6 +50,7 @@
 
     var SG_SCHEMA = 'moyutai.scenegroups.v1';
     var SG_KEY = 'moyutai-scenegroups-v1';
+    var RENAME_KEY = 'moyutai-scenegroup-renames-v1';   /* v147：场景图改名台账 { gid: { 旧名: 新名 } } */
     var SCENE_DB = 'moyutai-cg-scene', SCENE_STORE = 'scenes';
     var AUDIO_DB = 'moyutai-cg-audio', AUDIO_STORE = 'audio';
 
@@ -61,6 +62,24 @@
         return { schema: SG_SCHEMA, groups: [] };
     }
     function _write(o) { localStorage.setItem(SG_KEY, JSON.stringify(o)); }
+
+    /* v147：只在图字节成功搬迁后写改名台账；旧名已恢复为有效图时不自动映射。 */
+    function readRenames() {
+        try {
+            var o = JSON.parse(localStorage.getItem(RENAME_KEY) || '{}');
+            return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+        } catch (e) { return {}; }
+    }
+    function writeRenames(o) { localStorage.setItem(RENAME_KEY, JSON.stringify(o)); }
+    function recordRename(gid, oldName, newName) {
+        var all = readRenames(), led = all[gid] || {};
+        /* 连续改名 A→B→C：A 与 B 的旧引用最终都应指向 C。 */
+        Object.keys(led).forEach(function (n) { if (led[n] === oldName) led[n] = newName; });
+        led[oldName] = newName;
+        delete led[newName];
+        all[gid] = led;
+        writeRenames(all);
+    }
 
     /* ---------- IndexedDB 通用（两个库同构，抽一份） ---------- */
     var _dbs = {};
@@ -150,6 +169,7 @@
             o.groups = o.groups.filter(function (x) { return x.id !== id; });
             if (o.groups.length === before) return Promise.resolve(false);
             _write(o);
+            this.clearRenames(id);
             return Promise.all([
                 this.delGroupImages(id),
                 this.delGroupAudioAll(id)
@@ -226,7 +246,36 @@
                 os.delete(gid + '::' + name);
             });
         },
-        /* 组内改名：元数据 + key 同步搬（引用同步由 UI 层刷新工程侧） */
+        /* ================= 场景图改名台账（v147 F-07 改名同步引用） ================= */
+        /* 老板 12-18 18:47 选 A：改名记旧名→新名，工程打开时检测到失效引用就提示批量更新。
+         * 台账按组 id 存 localStorage，与场景组元数据同一套（同机、同浏览器）。 */
+        pendingRenames: function (gid, names) {
+            var led = readRenames()[gid] || {};
+            var g = this.get(gid);
+            var have = {};
+            ((g && g.items) || []).forEach(function (it) { have[it.name] = true; });
+            var out = [], seen = {};
+            (names || []).forEach(function (n) {
+                if (!n || typeof n !== 'string' || have[n] || seen[n]) return;
+                var to = led[n];
+                if (to && have[to]) { seen[n] = true; out.push({ from: n, to: to }); }
+            });
+            return out;
+        },
+        consumeRenames: function (gid, fromNames) {
+            var all = readRenames();
+            var led = all[gid];
+            if (!led) return;
+            (fromNames || []).forEach(function (n) { delete led[n]; });
+            if (!Object.keys(led).length) delete all[gid];
+            writeRenames(all);
+        },
+        clearRenames: function (gid) {
+            var all = readRenames();
+            delete all[gid];
+            writeRenames(all);
+        },
+        /* 组内改名：元数据 + key 同步搬；同时记台账供工程侧批量更新（v147） */
         imgRename: function (gid, oldName, newName) {
             var self = this;
             newName = String(newName || '').trim();
@@ -250,7 +299,10 @@
                 return tx(SCENE_DB, SCENE_STORE, 'readwrite', function (os) {
                     os.put({ dataUrl: du, ts: Date.now() }, gid + '::' + newName);
                     os.delete(gid + '::' + oldName);
-                }).then(function () { return { ok: true, name: newName }; });
+                }).then(function () {
+                    recordRename(gid, oldName, newName);
+                    return { ok: true, name: newName };
+                });
             });
         },
         delGroupImages: function (gid) {
@@ -411,7 +463,7 @@
         },
 
         /* ================= 音频导入认回（F-05，按角色名对号入座） ================= */
-        /* zip 里 audio/<角色名>.<ext> → 该组内按名找卡 → auPut(gid, cardId, ...) */
+        /* v147：只认 chars_full/<角色名>.<mp3|wav>（老板 12-18 18:47：audio/ 目录废弃，不再兼容） */
         matchAudioByName: function (gid, audioName) {
             var g = this.get(gid);
             if (!g) return null;

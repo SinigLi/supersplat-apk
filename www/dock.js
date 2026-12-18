@@ -1400,6 +1400,7 @@ waitUI(function () {
     function sceneSave(map) {
       try { localStorage.setItem(sceneKey(), JSON.stringify(map)); } catch (e) { }
     }
+    document.addEventListener('scene-rename-synced', () => sceneTxtFill());
     function sceneTxtFill() {
       const el = document.querySelector('[data-shot="scenetxt"]');
       if (!el) return;

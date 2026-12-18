@@ -325,7 +325,7 @@
         /* 图网格 */
         var grid = el('div', 'ast-grid');
         s.body.appendChild(grid);
-        var note = el('div', 'ast-note', '点图名改图名；组内改名会同步刷新已绑定工程的引用（打开工程时提示更新）。');
+        var note = el('div', 'ast-note', '点图名改图名；组内改名后，已绑定工程下次打开时会提示批量更新引用。');
         s.body.appendChild(note);
 
         function renderGrid() {
@@ -348,12 +348,12 @@
                 var nm = el('div', 'nm', it.name);
                 nm.title = '点击改名';
                 nm.addEventListener('click', function () {
-                    dlgPrompt('改图名（组内唯一，引用同步更新）', it.name).then(function (nn) {
+                    dlgPrompt('改图名（组内唯一，改名后已绑定工程下次打开时可批量更新）', it.name).then(function (nn) {
                         if (nn == null) return;
                         window.ASSETS.imgRename(gid, it.name, nn.trim()).then(function (r) {
                             if (!r.ok) { toast(r.reason, true); return; }
                             renderGrid();
-                            toast('已改名，已绑定工程下次打开时提示同步');
+                            toast('已改名；已绑定工程下次打开时可批量更新引用');
                         });
                     });
                 });
@@ -616,6 +616,10 @@
         groupOptions: groupOptions,
         sceneOptions: sceneOptions,
         pickScene: pickScene,
+        confirmSceneRename: function (project, pairs) {
+            var names = (pairs || []).map(function (p) { return '「' + p.from + '」→「' + p.to + '」'; });
+            return dlgConfirm('同步场景引用', '工程「' + project + '」检测到已改名的场景图：' + names.join('、') + '。是否批量更新引用？（取消保持旧值）', '更新');
+        },
         pickGroup: pickGroup
     };
 })();

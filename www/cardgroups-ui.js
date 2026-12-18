@@ -571,7 +571,7 @@
             ' inlineFull=' + plan.json.cards.filter(function (c) { return !!c.imgFull; }).length +
             ' images=' + plan.images.length);
         var entries = { 'charcards.json': jsonU8 };
-        /* v134 MYT-0012 F-04：组内绑了音频的卡 → audio/<角色名>.<ext> 进包。
+        /* v134 MYT-0012 F-04：组内绑了音频的卡 → chars_full/<角色名>.<ext> 进包（v136 起，与角色原图同目录同主名）。
          * 音频字节在 IndexedDB（ASSETS.auAll），按 cardId 取；无音频的卡不产生条目。
          * 音频读取异步 → 读完（或失败降级）再进 doExportEntry 打包。 */
         var goExport = function () { doExportEntry(data, nm, jsonU8, plan, entries); };
@@ -587,7 +587,7 @@
                     var ext = rec.ext || (/\.(mp3|wav)$/i.exec(rec.name || '') || [])[1] || 'mp3';
                     /* v136 老板指令：音频直接落 chars_full/<角色名>.<原后缀>——与 PC 音频替换链
                      * resolve_char_audio 找的 chars_full/<名>.<wav|mp3> 同目录同主名，解包即用零手工。
-                     * 与原图 <名>.png 不同后缀不冲突。audio/ 旧条目停用（导入兼容保留）。 */
+                     * 与原图 <名>.png 不同后缀不冲突。v147：audio/ 旧目录彻底废弃，导出/导入都只认 chars_full/。 */
                     entries['chars_full/' + safeFileName(cd.name) + '.' + ext] = new Uint8Array(rec.bytes);
                 });
                 dlog('export: audio entries=' + Object.keys(entries).filter(function (k) { return /^chars_full\/[^/]+\.(mp3|wav)$/i.test(k); }).length);
@@ -689,13 +689,11 @@
                             var data = JSON.parse(new TextDecoder().decode(unzipped[jk]));
                             /* 头像 + 原图都入表；同时放带前缀键和纯文件名键 */
                             var imgMap = {};
-                            var audioMap = {};   /* v134 F-05：audio/<角色名>.<ext> 对号入座 */
+                            var audioMap = {};   /* v134 F-05：chars_full/ 里的音频条目，按角色名对号入座（v147 移除 audio/ 旧路径） */
                             keys.forEach(function (k) {
-                                if (/^audio\//i.test(k) && !/\/$/.test(k)) {
-                                    audioMap[k.replace(/^audio\//i, '')] = unzipped[k];
-                                    return;
-                                }
-                                /* v136：新格式——音频直接在 chars_full/ 里（<角色名>.mp3|wav），按名认回。
+                                /* v147 老板 12-18 18:47：audio/ 旧格式兼容整段删除——那个目录从来没被真正用过。
+                                 * 只认 chars_full/<角色名>.mp3|wav（v136 起的唯一格式）。 */
+                                /* v136：音频直接在 chars_full/ 里（<角色名>.mp3|wav），按名认回。
                                  * 注意要在转 dataUrl 前拦截：音频不能进 imgMap。 */
                                 if (/^chars_full\//i.test(k) && /\.(mp3|wav)$/i.test(k) && !/\/$/.test(k)) {
                                     audioMap[k.replace(/^chars_full\//i, '')] = unzipped[k];
@@ -815,7 +813,7 @@
                 toast('已导入为新卡组');
             }
             window.CCG.saveData(gid, v2);
-            /* v134 MYT-0012 F-05：音频认回——audio/<角色名>.<ext> 按名对号入座。
+            /* v134 MYT-0012 F-05：音频认回——chars_full/<角色名>.<ext> 按名对号入座（v147 起只认这个目录）。
              * 同名音频替换（R8）；组内无同名角色则报数不静默。 */
             var auNames = Object.keys(audioMap || {});
             if (auNames.length && window.ASSETS) {

@@ -4486,6 +4486,15 @@ function hasMerge(seg) {
             S.project = projectName;
             S.meta = L.loadMeta(projectName) || L.emptyMeta(projectName, 'video');
             S.marks = L.loadMarks(projectName);
+            /* v147：打开工程时检测该组图名改名，确认后批量更新默认/段/点引用。 */
+            if (window.SceneRenameSync) {
+                window.SceneRenameSync.video(projectName, S.meta, S.marks, function (meta, marks) {
+                    L.saveMeta(meta);
+                    L.saveMarks(projectName, marks);
+                }).then(function (changed) {
+                    if (changed) { renderPos(); toast('已同步场景图改名引用'); }
+                }).catch(function (e) { dlog('scene rename sync ERR ' + (e && e.message || e)); toast('场景引用同步失败，原标记未清除'); });
+            }
             setRebuildUnknown(false);   // F-19：每次打开工程先清零，避免上个工程的提示残留
             /* 阶段 1：音频旧数据兼容——带 at 的时刻级 char_ref 归并成段级。
              * 视频侧不碰（F-17 零回归），所以只在 audio 模式下跑。 */

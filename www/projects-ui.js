@@ -360,6 +360,7 @@
 
     function showProjectsPage() {
         currentProject = null;
+        window.__sceneProjectName = null;
         lastSavedSnapshot = null;
         page.classList.add('open');
         barEl.classList.remove('open');
@@ -1061,9 +1062,19 @@
             }
 
             currentProject = name;
+            window.__sceneProjectName = name; /* v147：dock 与导出链读同一个工程 key */
             lastSavedSnapshot = snapshotNow();
             hideWait();
             showEditorPage();
+            /* v147：场景图改名引用批量同步；更新后刷新机位条文案。 */
+            if (window.SceneRenameSync) {
+                window.SceneRenameSync.scene3d(name).then(function (changed) {
+                    if (changed) {
+                        document.dispatchEvent(new Event('scene-rename-synced'));
+                        toast('已同步场景图改名引用');
+                    }
+                }).catch(function (e) { pjDlog('scene rename sync ERR ' + (e && e.message || e)); toast('场景引用同步失败，请重开工程'); });
+            }
             toast(recovered ?
                 '已按空工程打开「' + name + '」（工程文件原先缺失，已补写）' :
                 (migrated ? '已打开「' + name + '」（存储已升级，体积去重）' :
