@@ -17,13 +17,13 @@ const cg = www('cardgroups-ui.js'), aui = www('assets-ui.js');
 
 /* ---------- ① 键盘遮挡 ---------- */
 console.log('[①] 键盘避让（改名/全局描述/提示词扩写输入框被软键盘盖住）');
-ok('visualViewport 监听已装', /visualViewport\.addEventListener\('resize'/.test(cg), 'cardgroups-ui 无 resize 监听');
-ok('keyboard 高度→CSS 变量 --kb-h', /setProperty\('--kb-h'/.test(cg));
-ok('kb-open 类打在 body', /document\.body\.classList\.add\('kb-open'\)/.test(cg));
+/* v144 真机启动隔离后改为 focus-only，不再使用 v139 的 viewport/IME 高度方案。 */
+ok('焦点只匹配 cgm/ast 输入框', /e\.closest\('\.cgm-sheet\.open, \.ast-sheet\.open'\)/.test(cg));
+ok('聚焦时启用 kb-focus-safe', /classList\.toggle\('kb-focus-safe',on\)/.test(cg));
 ok('kb hook 幂等（__kbLiftInit 防重复装载）', /__kbLiftInit/.test(cg));
-ok('cgm-sheet 收缩到可见高度', /\.kb-open \.cgm-sheet\{bottom:auto;height:calc\(100vh - var\(--kb-h,0px\)\)/.test(cg));
-ok('ast-sheet 收缩到可见高度', /\.kb-open \.ast-sheet\{bottom:auto;height:calc\(100vh - var\(--kb-h,0px\)\)/.test(aui));
-ok('键盘收起时回落（remove）', /classList\.remove\('kb-open'\)/.test(cg));
+ok('cgm-sheet 限高上移', /\.kb-focus-safe \.cgm-sheet\.open\{justify-content:flex-start;bottom:auto;height:42vh/.test(cg));
+ok('ast-sheet 限高上移', /\.kb-focus-safe \.ast-sheet\.open\{justify-content:flex-start;bottom:auto;height:42vh/.test(aui));
+ok('失焦时回落', /addEventListener\('focusout'/.test(cg) && /classList\.toggle\('kb-focus-safe',on\)/.test(cg));
 /* 老板点名的三个输入框确实在受保护的抽屉里 */
 ok('角色改名输入框在 cgm-card 内（openCardProps 用 cgm-sheet）', /var dlg = el\('div', 'cgm-sheet open'\)/.test(cg) && /var nameIn = el\('input'\); nameIn\.value = c\.name;/.test(cg));
 ok('词库添加输入框存在（全局描述/提示词扩写用同一 sheet）', /inp\.placeholder = '新词汇'/.test(cg));
@@ -32,9 +32,10 @@ ok('词库添加输入框存在（全局描述/提示词扩写用同一 sheet）
 console.log('[②] 打标页场景入口被挤出屏幕');
 ok('av-ovl 允许换行', /\.av-ovl \{[^}]*flex-wrap: wrap;/.test(avcss), '旧 av.css 无 flex-wrap');
 ok('av-ovl 右缘不越屏', /\.av-ovl \{[^}]*max-width: calc\(100% - 24px\);/.test(avcss));
-ok('按钮文案缩短为「场景」', /btnSceneP = el\('button', 'av-ovl-btn av-multi', '[^']*场景'\);/.test(av) && !/btnSceneP = el\('button', 'av-ovl-btn av-multi', '[^']*点场景'\)/.test(av));
-ok('视频模式恢复显示（v138 修复保留）', /if \(btnSceneP\) btnSceneP\.style\.display = '';/.test(av));
-ok('按钮仍挂 setPointScene', /btnSceneP\.addEventListener\('click', setPointScene\);/.test(av));
+/* v145 老板改口：视频工具行不再设场景；仅保留打标弹层入口。 */
+ok('视频工具行不创建场景按钮', !/btnSceneP/.test(av));
+ok('视频工具行无点场景 click handler', !/addEventListener\('click', setPointScene\)/.test(av));
+ok('打标页场景入口保留', /onScene: function \(pending\)/.test(av));
 
 /* ---------- ③ 视频导出带场景 ---------- */
 console.log('[③] 视频导出未打包场景');

@@ -78,12 +78,12 @@ function t(name, cond) {
     t('groupOptions items[0] = 2', (opts[0].items || []).length === 2);
     t('groupOptions items[1] = 0', (opts[1].items || []).length === 0);
 
-    /* ============ 2：av-ui applyVideoStage 恢复 btnSceneP ============ */
+    /* ============ 2：v145 老板改口：场景只在打标弹层设置，视频工具行不再展示 ============ */
     const avSrc = fs.readFileSync(path.join(root, 'www/av-ui.js'), 'utf8');
     const mApply = /function applyVideoStage\(\) \{[\s\S]*?\n    \}/.exec(avSrc);
     t('applyVideoStage found', !!mApply);
     if (mApply) {
-        t('applyVideoStage restores btnSceneP', /if \(btnSceneP\) btnSceneP\.style\.display = ''/.test(mApply[0]));
+        t('applyVideoStage no btnSceneP', !/btnSceneP/.test(mApply[0]));
     }
 
     /* ============ 4：清除打标链路（av-ui onClear 片段语义） ============ */

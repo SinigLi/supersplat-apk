@@ -36,7 +36,7 @@ function fnSrc(src, sig) {
 let v140av = null, v140iu = null;
 try { v140av = gitShow('0db899f', 'www/av-ui.js'); v140iu = gitShow('0db899f', 'www/img-ui.js'); } catch (e) { /* 无 git 时跳过对照 */ }
 if (v140av) {
-  for (const sig of ['function resolveTagTarget()', 'function setPointSceneAt(seg, fr)', 'function setPointScene()']) {
+  for (const sig of ['function resolveTagTarget()']) {
     ok('av-ui ' + sig + ' 与 v140 逐字相同', fnSrc(v140av, sig) === fnSrc(av, sig));
   }
   ok('img-ui tagEntries() 与 v140 逐字相同', fnSrc(v140iu, 'function tagEntries()') === fnSrc(iu, 'function tagEntries()'));
@@ -177,7 +177,7 @@ console.log('[4] 页面按钮：onScene(pending) 返回新值并刷新文案；�
 console.log('[5] 反证：v141 的「选场景即写 scene_ref」已彻底移除');
 ok('av-ui 无 scene_ref', !/scene_ref/.test(av));
 ok('av-store 无 _firstScene', !/_firstScene/.test(store));
-ok('setPointSceneAt 恢复 v140 原版（无 resolveTagTarget 二次判断）', !/var resolved = resolveTagTarget\(\);/.test(fnSrc(av, 'function setPointSceneAt(seg, fr)') || 'x'));
+ok('视频工具行不再有独立点场景入口', !/btnSceneP|function setPointSceneAt\(|function setPointScene\(/.test(av));
 
 console.log('');
 console.log(pass + ' passed, ' + fail + ' failed');
