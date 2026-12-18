@@ -448,7 +448,7 @@ var AV_CSS_V53 = [
         var dim = info && info.width ? (info.width + '×' + info.height) : '';
         return '这段素材是 H.264 ' + prof + (bits ? ' / ' + bits : '') +
             (dim ? ' / ' + dim : '') + '，本机硬件解码器不支持（只支持 8bit）。' +
-            '点右上角「📄」看需要的格式，在电脑上转好再放进来。';
+            '若实际播放失败，点右上角「📄」查看建议格式。';
     }
 
     /* 转码插件（v68 新增） */
@@ -2605,9 +2605,9 @@ function hasMerge(seg) {
     function playCurrent(keepPaused) {
         var f = S.files[S.cur];
         if (!f) return;
-        /* v68：切换片段时清掉上一段的 10bit 判定；已知不可解的靠 S.codec 缓存再判一次，
-         * 不重新装源（见下面的 skip blocked 分支）。 */
-        S.codecBlocked = !!(S.codec[f.name] && S.codec[f.name].decodable === false);
+        /* v146：probeCodec 的 profile/模拟 configure 不能代表 WebView 对真实视频的解码结果。
+         * High 10 手机上已实证可播放；探测结果只供格式说明，绝不预先阻断视频。 */
+        S.codecBlocked = false;
         emptyHint.style.display = 'none';
         var isA = S.meta.mode === 'audio';
         if (isA) {
@@ -2619,13 +2619,6 @@ function hasMerge(seg) {
             /* v48c：同一片段不重复装源。旧逻辑每次 playCurrent 都重设 src + load()，
              * 4K 文件重载要重新起流、重新解 GOP，是「越用越卡」的放大器。
              * 列表重建/重绘也会走到这里，所以必须挡住。 */
-            /* v68：已知不可解（10bit）的片段不再装源。<video> 撞一次 code=4 会
-             * 触发错误 toast，还会拖住解码器；探测结果缓存着，第二次直接跳过。 */
-            if (S.codecBlocked && S._loadedName === f.name) {
-                dlog('playCurrent skip blocked ' + f.name);
-                if (!keepPaused) showCodecBlocked(f);
-                return;
-            }
             var wantSrc = 'http://127.0.0.1:' + S.serverPort + '/' + encodeURIComponent(f.name);
             if (S._loadedSrc === wantSrc && S._loadedName === f.name) {
                 dlog('playCurrent skip reload ' + f.name);
@@ -2653,15 +2646,12 @@ function hasMerge(seg) {
         if (!keepPaused) togglePlay();
         if (!isA) {
             requestNativeMeta();
-            /* v68：探测放在装源之后异步做，不阻塞首帧；命中 10bit 立刻停手 */
+            /* v146：仅记录素材格式与探测意见；是否能播由真实 <video> 结果决定。 */
             probeCodec(f).then(function (info) {
-                if (!info || info.decodable !== false) return;
-                if (S._loadedName !== f.name) return;   // 已经切走了
-                S.codecBlocked = true;
-                try { videoEl.pause(); } catch (e) { }
-                dlog('CODEC-BLOCK ' + f.name + ' profile=' + info.profile +
-                    ' ' + (info.profileName || '') + ' ' + (info.bitDepth || '') + 'bit');
-                showCodecBlocked(f, info);
+                if (!info || S._loadedName !== f.name) return;
+                dlog('CODEC-PROBE ' + f.name + ' profile=' + info.profile +
+                    ' ' + (info.profileName || '') + ' ' + (info.bitDepth || '') +
+                    'bit declared=' + info.decodable + ' (informational; playback not blocked)');
             });
         }
     }
@@ -2700,9 +2690,8 @@ function hasMerge(seg) {
         } else {
             lines.push('当前素材：探测不到编码信息（可能是容器或轨道异常）');
         }
-        lines.push('安卓硬件解码器只保证 H.264 Baseline / Main / High 的 8bit。');
-        lines.push('10bit（yuv420p10le、High 10）一律解不了，<video> 会直接报错，');
-        lines.push('再小的文件也放不出来。这不是性能问题，是硬件能力问题。');
+        lines.push('设备支持情况因型号和系统而异；探测到 High 10 不代表本机一定无法播放。');
+        lines.push('先以当前设备实际播放为准；只有播放失败时才需要考虑转换格式。');
         lines.push('');
         lines.push('【需要的格式】');
         lines.push('容器：MP4（.mp4）');
