@@ -176,7 +176,39 @@
         return out;
     }
 
-    var api = { parseCsv: parseCsv, parseRefs: parseRefs, parseStoryboardCsv: parseStoryboardCsv, matchStoryboard: matchStoryboard, mergeIntoMarks: mergeIntoMarks };
+    /* ---------- v151：只取「镜号+起点秒」的宽松解析 ----------
+     * 真机 12-20 实锤：PC 产出的分镜清单只有时间码列、没有「多参考图」，
+     * parseStoryboardCsv 直接报缺列，连带起点秒也没进锚点表，
+     * F-19 重建检测跟着报「没有起点秒数据」——其实数据就在清单里。
+     * 这里与自动打点解耦：只要镜号和起点秒在，就能服务重建检测。 */
+    function parseStartSeconds(text) {
+        if (typeof text !== 'string' || !text.length) return { ok: false, error: 'CSV 为空' };
+        var t = text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
+        var grid = parseCsv(t);
+        if (!grid.length) return { ok: false, error: 'CSV 无内容行' };
+        var norm = function (s) { return String(s || '').replace(/\s+/g, ''); };
+        var head = grid[0].map(norm);
+        var noCol = -1, startCol = -1;
+        for (var c = 0; c < head.length; c++) {
+            if (noCol < 0 && head[c].indexOf('镜号') >= 0) noCol = c;
+            if (startCol < 0 && head[c].indexOf('起点秒') >= 0) startCol = c;
+        }
+        if (noCol < 0) return { ok: false, error: '表头缺少「镜号」列' };
+        if (startCol < 0) return { ok: false, error: '表头缺少「起点秒」列' };
+        var rows = [];
+        for (var r = 1; r < grid.length; r++) {
+            var line = grid[r];
+            var no = Number(String(line[noCol] == null ? '' : line[noCol]).trim());
+            var sv = Number(String(line[startCol] == null ? '' : line[startCol]).trim());
+            if (!isFinite(no)) continue;
+            if (!isFinite(sv) || sv < 0) continue;
+            rows.push({ no: Math.floor(no), start: sv });
+        }
+        if (!rows.length) return { ok: false, error: '没有带起点秒的有效行' };
+        return { ok: true, rows: rows };
+    }
+
+    var api = { parseCsv: parseCsv, parseRefs: parseRefs, parseStoryboardCsv: parseStoryboardCsv, parseStartSeconds: parseStartSeconds, matchStoryboard: matchStoryboard, mergeIntoMarks: mergeIntoMarks };
     global.__storyboard = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -103,15 +103,17 @@ try {
         return true;
     })()`);
 
-    // 3. 解压按钮在新建左侧
+    // 3. 解压按钮在「工具」弹层内（v151：顶栏三按钮 新建/资产库/工具）
     const pos = await evalJs(`(function(){
-        const ext = document.querySelector('.pj-ext-btn');
         const head = document.querySelector('.pj-head');
         const kids = [...head.children].map(e => e.className + ':' + e.textContent.trim());
-        return { has: !!ext, kids, idx: kids.findIndex(k => k.includes('pj-ext-btn')), newIdx: kids.findIndex(k => k.includes('pj-new') && !k.includes('pj-ext-btn')) };
+        const toolBtn = [...head.children].find(k => k.textContent.includes('工具'));
+        return { has: !!toolBtn, kids };
     })()`);
-    check('extract button left of new', pos.has && pos.idx >= 0 && pos.idx < pos.newIdx, JSON.stringify(pos.kids));
-    await evalJs(`document.querySelector('.pj-ext-btn').click()`);
+    check('top bar has tool button', pos.has, JSON.stringify(pos.kids));
+    await evalJs(`[...document.querySelector('.pj-head').children].find(k => k.textContent.includes('工具')).click()`);
+    await sleep(120);
+    await evalJs(`[...document.querySelectorAll('.pj-dlg-mask.open .pj-dlg-btn')].find(b => b.textContent.includes('解压')).click()`);
     await sleep(120);
     check('dialog opens', await evalJs(`[...document.querySelectorAll('.pj-dlg-mask')].some(d => d.classList.contains('open'))`));
 
@@ -157,7 +159,9 @@ try {
     // 7. 关闭（busy 已复位）→ 重开状态复位
     await evalJs(`[...document.querySelectorAll('.pj-dlg-mask.open .pj-dlg-btn')].find(b => b.textContent.trim() === '关闭').click()`);
     await sleep(120);
-    await evalJs(`document.querySelector('.pj-ext-btn').click()`);
+    await evalJs(`[...document.querySelector('.pj-head').children].find(k => k.textContent.includes('工具')).click()`);
+    await sleep(120);
+    await evalJs(`[...document.querySelectorAll('.pj-dlg-mask.open .pj-dlg-btn')].find(b => b.textContent.includes('解压')).click()`);
     await sleep(120);
     const reset = await evalJs(`(function(){
         const open = [...document.querySelectorAll('.pj-dlg-mask.open')].find(m => m.querySelector('.pj-dlg-hint'));

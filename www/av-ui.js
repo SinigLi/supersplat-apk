@@ -261,7 +261,9 @@ var AV_CSS_V53 = [
     /* ---------- v45l：右上角信息条 + fps 原生化 ---------- */
 
     function trim1(v) {
-        var s = (Math.round(v * 100) / 100).toFixed(2);
+        /* v151：帧率保留 3 位小数——23.976 以前被舍成 23.98，老板误以为识别错了；
+         * 25/29.97 这类整值显示不受影响 */
+        var s = (Math.round(v * 1000) / 1000).toFixed(3);
         return s.replace(/\.?0+$/, '');
     }
 
@@ -360,7 +362,7 @@ var AV_CSS_V53 = [
         var inp = document.createElement('input');
         inp.className = 'av-fps-input';
         inp.type = 'text';
-        inp.value = S.fps ? String(Math.round(S.fps * 100) / 100) : String(effFps());
+        inp.value = S.fps ? String(Math.round(S.fps * 1000) / 1000) : String(effFps());
         posEl.innerHTML = '';
         posEl.appendChild(inp);
         var hint = document.createElement('span');
@@ -1778,7 +1780,30 @@ function hasMerge(seg) {
     var csvGuideShown = false;
     function applyStoryboard(csvText) {
         var parsed = window.__storyboard.parseStoryboardCsv(csvText);
-        if (!parsed.ok) { sbDiag('parse FAIL: ' + parsed.error + ' | head=' + String(csvText).slice(0, 60).replace(/[\r\n]+/g, ' ')); toast('分镜清单不可用：' + parsed.error); return; }
+        if (!parsed.ok) {
+            /* v151：缺「多参考图」不拦住起点秒。真机 12-20：PC 产的时间码清单
+             * 只有镜号+起点秒，解析报缺列后连锚点表都不写，重建检测跟着失明。
+             * 这里回退宽松解析，只要镜号+起点秒在，就服务 F-19；打点仍然跳过。 */
+            sbDiag('parse FAIL: ' + parsed.error + ' | head=' + String(csvText).slice(0, 60).replace(/[\r\n]+/g, ' '));
+            var starts = (window.__storyboard.parseStartSeconds ? window.__storyboard.parseStartSeconds(csvText) : null);
+            if (starts && starts.ok) {
+                var anchors = {};
+                starts.rows.forEach(function (x) {
+                    for (var q = 0; q < S.files.length; q++) {
+                        if (S.files[q].seq === x.no) { anchors[S.files[q].label] = { start_seconds: x.start }; break; }
+                    }
+                });
+                if (Object.keys(anchors).length) {
+                    S.meta.sbAnchors = anchors;
+                    saveAll(false);
+                    sbDiag('sbAnchors written (start-only) n=' + Object.keys(anchors).length);
+                    toast('分镜清单缺「多参考图」列，仅按镜号读段起点秒（不影响打标与导出）');
+                    return;
+                }
+            }
+            toast('分镜清单不可用：' + parsed.error);
+            return;
+        }
         sbDiag('parse ok rows=' + parsed.rows.length + ' no=' + parsed.rows.map(function (x) { return x.no; }).join(',') + ' refs=' + parsed.rows.map(function (x) { return x.refs.join('/'); }).join(','));
         var matched = window.__storyboard.matchStoryboard(parsed.rows, S.files);
         if (!matched.ok) { sbDiag('match FAIL: ' + matched.reason); toast('分镜清单与视频不匹配：' + matched.reason + '，已跳过自动打点'); return; }
@@ -2081,8 +2106,10 @@ function hasMerge(seg) {
                 setRebuildUnknown(false);
                 return;
             }
-            /* 不写指纹、不弹窗，等 F-18 把数据补齐；但要让人看得见 */
-            setRebuildUnknown(true, r.msg || '缺少段起点秒');
+            /* 不写指纹、不弹窗，等 F-18 把数据补齐；但要让人看得见。
+             * v151：文案说实话——「暂不可用」的常见原因是关联清单里没有起点秒列，
+             * 不是「清单里没有数据」；PC 产的时间码清单把起点秒也带上即可恢复比对。 */
+            setRebuildUnknown(true, r.msg || '缺少段起点秒（关联的分镜/切分清单里没有起点秒列，或还没关联清单）');
             return;
         }
         setRebuildUnknown(false);

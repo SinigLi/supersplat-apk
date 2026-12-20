@@ -656,7 +656,7 @@ order.forEach(function (node) {
          * 也不能返回 first：first 会触发写指纹，把一堆 '?' 存进去，以后更难救。 */
         if (!sigUsable(cur)) {
             return { ok: false, kind: 'unknown', cur: cur,
-                     msg: '无法比对段起点：分镜清单里没有「起点秒」数据，外部重建检测暂不可用（不影响打标与导出）',
+                     msg: '无法比对段起点：还没拿到各段起点秒（常见原因：关联的分镜/切分清单里没有起点秒列）。不影响打标与导出',
                      reason: 'current_unusable' };
         }
 

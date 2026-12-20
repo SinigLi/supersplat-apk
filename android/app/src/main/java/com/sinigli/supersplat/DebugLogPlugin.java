@@ -65,10 +65,29 @@ public class DebugLogPlugin extends Plugin {
         } catch (Exception ignore) { }
     }
 
+    /* v151 老板 2026-12-20：每次重启清空日志。
+     * 实际：app 进程冷启动时删掉上次会话的 debug.log（和 debug.1.log 留底），
+     * 让日志窗口只呈现本次会话，复制出去的内容天然贴近当前问题。
+     * 安卡种：只在冷启动时清（Activity 旋转/恢复不触发 onRestart→onDestroy 循环），
+     * 否则每次切回 app 都丢日志。 */
+    private static boolean clearedThisBoot = false;
+
+    private void clearOnBootIfNeeded(Context ctx) {
+        if (clearedThisBoot) return;
+        clearedThisBoot = true;
+        try {
+            File f = logFile(ctx);
+            File old = new File(f.getParentFile(), "debug.1.log");
+            if (old.exists()) old.delete();
+            if (f.exists()) f.delete();
+        } catch (Exception ignore) { }
+    }
+
     @PluginMethod
     public void append(PluginCall call) {
         String text = call.getString("text", "");
         Context ctx = getContext();
+        clearOnBootIfNeeded(ctx);
         rotateIfNeeded(logFile(ctx));
         try (FileOutputStream fos = new FileOutputStream(logFile(ctx), true)) {
             String line = new SimpleDateFormat("MM-dd HH:mm:ss.SSS").format(new Date())
@@ -111,7 +130,19 @@ public class DebugLogPlugin extends Plugin {
     }
 
     /* 2026-12-03（老板）：导出 txt 分享不到飞书，复制按钮更直接。
-     * 走系统剪贴板，长按即可粘贴到任何输入框。 */
+     * 走系统剪贴板，长按即可粘贴到任何输入框。
+     * v151 老板 2026-12-20：优先复制日志末尾（最新问题在末尾，开头是上个会话的旧内容）。
+     * 实现：整段读出后若超过 LIMIT_BYTES，取末尾 LIMIT_BYTES 字节、保留首个完整行。 */
+    private static final int COPY_TAIL_BYTES = 128 * 1024;
+
+    private static String tailKeepingFirstLine(String s) {
+        if (s.length() <= COPY_TAIL_BYTES) return s;
+        String tail = s.substring(s.length() - COPY_TAIL_BYTES);
+        int cut = tail.indexOf('\n');
+        if (cut >= 0) tail = tail.substring(cut + 1);
+        return tail;
+    }
+
     @PluginMethod
     public void copy(PluginCall call) {
         String text = call.getString("text");
@@ -128,7 +159,7 @@ public class DebugLogPlugin extends Plugin {
                     while ((line = r.readLine()) != null) sb.append(line).append('\n');
                 }
             }
-            String payload = sb.toString();
+            String payload = tailKeepingFirstLine(sb.toString());
             ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm == null) { call.reject("剪贴板不可用"); return; }
             cm.setPrimaryClip(ClipData.newPlainText("moyutai-debug", payload));

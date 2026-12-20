@@ -59,14 +59,17 @@
 
         var head = el('div', 'pj-head');
         head.appendChild(el('div', 'pj-title', '工程'));
-        // v44 解压中心：新建左侧
-        var extBtn = el('button', 'pj-new pj-ext-btn', '🗜️ 解压');
+        /* v151 老板 12-20：顶栏只留三个按钮，顺序 = 新建 / 资产库 / 工具；
+         * 解压和日志收进「工具」弹层（原两个常驻按钮撤下，功能不回归）。 */
+        var toolBtn = el('button', 'pj-new', '🧰 工具');
+        /* v44 解压中心：入口移入工具弹层 */
+        var extBtn = el('button', 'pj-dlg-btn', '🗜️ 解压');
         extBtn.addEventListener('click', function () {
+            closeTools();
             if (window.__extract) window.__extract.open();
         });
-        head.appendChild(extBtn);
-        // v58：全局角色卡库入口（解压旁）
-        /* v59i：真机排障日志（[pj] 前缀，与 [av]/[cg] 同 DebugLog 通道） */
+        /* v58：全局角色卡库入口（顶栏第二位） */
+        /* v59i：真机排障日志（[pj] 前缀，与 [av]/[cg] 同 DebugLog 通道）。 */
         function dlog(msg) {
             try {
                 var cap = window.Capacitor;
@@ -90,18 +93,37 @@
                 try { toast('资产库打开失败：' + e.message); } catch (e2) { }
             }
         });
-        head.appendChild(ccBtn);
-        // v44 调试：真机排障日志（发 release 前置 window.__MOYUTAI_RELEASE=true 即隐藏）
-        var dbgBtn = el('button', 'pj-new pj-ext-btn', '🐞 日志');
+        /* v151：工具弹层（解压 + 日志）。build 时就建好，保证 #pjDebugBtn
+         * 一直存在（probe-v44 等旧检查依赖它）；只是默认隐藏。 */
+        var toolsDlg = el('div', 'pj-dlg-mask');
+        var toolsBox = el('div', 'pj-dlg');
+        toolsBox.appendChild(el('div', 'pj-dlg-title', '🧰 工具'));
+        var toolsRow = el('div', 'pj-dlg-row');
+        toolsRow.style.justifyContent = 'center';
+        var dbgBtn = el('button', 'pj-dlg-btn', '🐞 日志');
         dbgBtn.id = 'pjDebugBtn';
         dbgBtn.addEventListener('click', function () {
+            closeTools();
             if (window.__extract) window.__extract.debugOpen();
         });
         if (window.__MOYUTAI_RELEASE === true) dbgBtn.style.display = 'none';
-        head.appendChild(dbgBtn);
+        toolsRow.appendChild(extBtn);
+        toolsRow.appendChild(dbgBtn);
+        toolsBox.appendChild(toolsRow);
+        var toolsClose = el('button', 'pj-dlg-btn', '关闭');
+        toolsClose.addEventListener('click', closeTools);
+        toolsBox.appendChild(toolsClose);
+        toolsDlg.appendChild(toolsBox);
+        document.body.appendChild(toolsDlg);
+        function closeTools() { toolsDlg.classList.remove('open'); }
+        toolsDlg.addEventListener('click', function (ev) { if (ev.target === toolsDlg) closeTools(); });
+        toolBtn.addEventListener('click', function () { toolsDlg.classList.add('open'); });
         var newBtn = el('button', 'pj-new', '＋ 新建');
         newBtn.addEventListener('click', function () { openNewDialog(); });
+        /* v151：顶栏顺序 = 新建 / 资产库 / 工具（老板 12-20） */
         head.appendChild(newBtn);
+        head.appendChild(ccBtn);
+        head.appendChild(toolBtn);
         page.appendChild(head);
 
         /* v66：三维不可用时的顶栏徒标（不影响图片 / 视频 / 音频工作） */
