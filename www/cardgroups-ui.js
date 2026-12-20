@@ -897,25 +897,28 @@
             if (astAudio) { try { astAudio.pause(); } catch (e) { } astAudio = null; }
         }
 
-        /* 名称行 */
+        /* 名称行
+         * v152 老板 12-20：去掉「改名」按钮——名称输入即改（change/失焦保存），
+         * 属性面板底部「完成」统一保存退出，不再单独点改名。 */
         var prop = body;
         var lab1 = el('div', 'wd-name', '名称');
         prop.appendChild(lab1);
         var row1 = el('div', 'cgm-row');
         var nameIn = el('input'); nameIn.value = c.name;
-        var renB = el('button', '', '改名');
-        renB.addEventListener('click', function () {
+        function applyName() {
             var nm = String(nameIn.value || '').trim();
-            if (!nm) { toast('名称不能为空', true); return; }
+            if (!nm || nm === c.name) return;
             var dup = (data.cards || []).some(function (x) { return x.id !== cardId && x.name === nm; });
-            if (dup) { toast('组内同名角色已存在', true); return; }
+            if (dup) { nameIn.value = c.name; toast('组内同名角色已存在，已还原', true); return; }
             if (window.CC.renameCard) window.CC.renameCard(data, cardId, nm);
             else { c.name = nm; }
             window.CCG.saveData(gid, data);
             dlg.querySelector('.ttl').textContent = '⚙️ 属性 — ' + nm;
-            toast('已改名');
-        });
-        row1.appendChild(nameIn); row1.appendChild(renB);
+            toast('已改名 ' + nm);
+        }
+        nameIn.addEventListener('change', applyName);
+        nameIn.addEventListener('blur', applyName);
+        row1.appendChild(nameIn);
         prop.appendChild(row1);
 
         /* 音频行（F-02） */

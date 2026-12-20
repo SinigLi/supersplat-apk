@@ -237,8 +237,10 @@ var AV_CSS_V53 = [
 '  border-radius: 8px; padding: 7px 12px; font-size: 13px; }',
 '.av-chardlg-foot { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }',
 '.av-tick-char { background: #ff9ce0; width: 5px; }',
-        '/* v124：分段点（每 N 帧的分割位） */',
-        '.av-tick-seg { background: #ffb04d; width: 4px; height: 130%; top: -15%; border-radius: 2px; box-shadow: 0 0 4px rgba(255,176,77,0.8); }',
+        '/* v124：分段点（每 分段-续接 帧的分割位） */',
+        '.av-tick-seg { background: #ffb04d; width: 4px; border-radius: 2px; box-shadow: 0 0 4px rgba(255,176,77,0.8); }',
+        '/* v152：分段点下移到轨道下半段，不再压住拆分点/多帧点（老板 12-20） */',
+        '.av-tick-seg { height: 45%; top: 55%; }',
 '.av-char-chip { background: rgba(120, 80, 200, 0.5); border-color: rgba(160, 120, 230, 0.5); color: #e6dcff; cursor: pointer; }'
 ].join('\n');
 
@@ -2250,7 +2252,7 @@ function hasMerge(seg) {
             seg_frames: Number(es.seg_frames) > 0 ? Number(es.seg_frames) : EXPORT_CFG_DEFAULT.seg_frames,
             resolution: es.resolution || EXPORT_CFG_DEFAULT.resolution,
             aspect: es.aspect || EXPORT_CFG_DEFAULT.aspect,
-            overlap_frames: Number(es.overlap_frames) > 0 ? Number(es.overlap_frames) : EXPORT_CFG_DEFAULT.overlap_frames
+            overlap_frames: es.overlap_frames != null && Number(es.overlap_frames) >= 0 ? Number(es.overlap_frames) : EXPORT_CFG_DEFAULT.overlap_frames
         };
     }
     /* v131：导出兑现层（av-store buildExport 兜底用）——设置页显示什么，导出就是什么 */
@@ -2936,12 +2938,16 @@ function hasMerge(seg) {
         });
 
         /* v125：分段点移出 marks 循环（老板 16:29：没打标的视频也要显示）。
-         * 每 seg_frames 帧一个分割位，纯页面显示，不写 marks/导出。 */
+         * 每 seg_frames 帧一个分割位，纯页面显示，不写 marks/导出。
+         * v152 老板 12-20：间隔考虑续接帧——90 分段+15 续接时每段新帧只有 75，
+         * 标记应落在 90/165/240/315...（原来每 90 画一个，与实际导出切点渐渐错开）。 */
         if (S.meta && S.meta.mode === 'video') {
-            var per = (typeof exportCfg === 'function' && exportCfg().seg_frames) || 90;
+            var cfg = (typeof exportCfg === 'function') ? exportCfg() : {};
+            var per = cfg.seg_frames || 90;
+            var step = Math.max(1, per - (cfg.overlap_frames || 0));
             var totalF = d * effFps();
             if (totalF > per) {
-                for (var fi = per; fi < totalF; fi += per) {
+                for (var fi = per; fi < totalF; fi += step) {
                     var tS = fi / effFps();
                     if (tS >= d) break;
                     var ks = el('i', 'av-tick av-tick-seg');

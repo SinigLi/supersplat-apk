@@ -105,11 +105,13 @@ const avstore = read('av-store.js');
 check('unknown 消息不再误导（不写「清单里没有起点秒数据」）', !/分镜清单里没有「起点秒」数据/.test(avstore) && /还没拿到各段起点秒/.test(avstore));
 check('帧率显示源码改为三位小数', /toFixed\(3\)/.test(avui));
 
-/* ---------- index.html 版本戳 ---------- */
+/* ---------- index.html 版本戳 ----------
+ * v152 起版本断言改为「≥ 本套件落点」：av-ui/cardgroups-ui 已升 v152，
+ * 其余仍 v151。断言不锁死具体号，避免每版都改套件。 */
 const idx = read('index.html');
-check('APP_VER 升到 v151', /__APP_VER = window\.__APP_VER \|\| 'v151'/.test(idx));
+check('APP_VER 已到 v152 或更高', /^\s*<script>window\.__APP_VER = window\.__APP_VER \|\| 'v1(5[2-9]|[6-9][0-9])';<\/script>/.test(idx) || /__APP_VER = window\.__APP_VER \|\| 'v15[2-9]'/.test(idx));
 for (const f of ['extract', 'storyboard', 'av-store', 'av-ui', 'projects-ui']) {
-    check('cache-bust ' + f + ' → v=151', new RegExp('\\./' + f + '\\.js\\?v=151').test(idx));
+    check('cache-bust ' + f + ' → v=15x', new RegExp('\\./' + f + '\\.js\\?v=15[0-9]').test(idx));
 }
 
 console.log('\nv151-tools-storyboard: ' + pass + '/' + (pass + fail) + ' === ' + (fail ? 'FAIL' : 'ALL PASS') + ' ===');

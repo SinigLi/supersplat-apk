@@ -166,7 +166,7 @@ S.video('P1', meta, marks, (m, k) => { saved = { m: JSON.parse(JSON.stringify(m)
     ok('改名后文案与新实现一致', /下次打开时可批量更新引用/.test(auiSrc) && !/下次打开时提示同步/.test(auiSrc));
     ok('ASSETS_UI 提供 confirmSceneRename', /confirmSceneRename: function \(project, pairs\)/.test(auiSrc));
     ok('index.html 引入 scene-rename-sync', /scene-rename-sync\.js\?v=147/.test(html));
-    ok('index.html 缓存键 v147/v148', ['assets.js?v=147', 'cardgroups-ui.js?v=149', 'assets-ui.js?v=147', 'av-ui.js?v=151', 'av-store.js?v=151', 'projects-ui.js?v=151', 'dock.js?v=147']
+    ok('index.html 缓存键 v147/v148', ['assets.js?v=147', 'cardgroups-ui.js?v=152', 'assets-ui.js?v=147', 'av-ui.js?v=152', 'av-store.js?v=151', 'projects-ui.js?v=151', 'dock.js?v=147']
       .every((k) => html.includes(k)), 'missing cache key');
     ok('dock 监听同步完成事件', /scene-rename-synced/.test(www('dock.js')));
 

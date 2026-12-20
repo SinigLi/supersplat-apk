@@ -51,7 +51,7 @@ async function run(src) {
   ok(typeof now.safeName === 'function', 'CC naming helper extractable');
   ok(!/function safeFileName\(/.test(old.body) && /safeFileName\(cd\.name\)/.test(old.body), 'v147 had bare undefined call');
   ok(/function safeFileName\(/.test(cg) && /window\.CC\.safeFileName\(n\)/.test(cg), 'v148 delegates to CC.safeFileName');
-  ok(index.includes('cardgroups-ui.js?v=149'), 'cache key v148');
+  ok(/cardgroups-ui\.js\?v=15[0-9]/.test(index), 'cache key v148 family (v152 bump 2026-12-20)');
   /* 直接核对生产源码片段：旧 v147 无局部定义必 ReferenceError；新 v148 的 IIFE 内有 helper。 */
   const normalized = ['张三 李四','A/B','甲:乙'].map(x => now.safeName(x));
   ok(normalized.every(x => !/[\\/:*?"<>|\s]/.test(x)), 'filenames normalized to CC rule');
