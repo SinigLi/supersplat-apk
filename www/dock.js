@@ -60,6 +60,8 @@ waitUI(function () {
       extra:[] },
     { id:'view', label:'视图', pos:'right',  groupIds:[], viewOptions:true,
       extra:[] },   // v33：测量移入「定位」分组面板
+    /* v153 老板 12-22：3D 页「角色 / 场景 / 导出」独立成标记分组，默认停靠顶部 */
+    { id:'marks', label:'标记分组', collapsedLabel:'标记', pos:'top', groupIds:[], marksDock:true, extra:[] },
   ];
 
   // v10 分镜工具定位：泼溅专属菜单（文件/选择/帮助）先隐藏，保留编辑；
@@ -134,8 +136,17 @@ waitUI(function () {
       if (bar && bar.children.length) {
         clearInterval(t);
         const btns = Array.from(bar.querySelectorAll('.pj-bar-btn'));
-        btns.forEach(b => b.classList.add('sd-adopted', 'sd-pjbtn'));
-        btns.reverse().forEach(b => dock.querySelector('.sd-handle').insertAdjacentElement('afterend', b));
+        /* v153：角色/场景/导出 三个按钮挪进独立的标记分组，不再挤在菜单组里 */
+        const marks = btns.filter(b => b.hasAttribute('data-marks-btn'));
+        const rest  = btns.filter(b => !b.hasAttribute('data-marks-btn'));
+        const marksDock = document.querySelector('.sd-dock[data-dock="marks"]');
+        marks.forEach(b => b.classList.add('sd-adopted', 'sd-pjbtn', 'sd-marks-btn'));
+        rest.forEach(b => b.classList.add('sd-adopted', 'sd-pjbtn'));
+        if (marksDock) {
+          const mh = marksDock.querySelector('.sd-handle');
+          marks.slice().reverse().forEach(b => mh.insertAdjacentElement('afterend', b));
+        }
+        rest.reverse().forEach(b => dock.querySelector('.sd-handle').insertAdjacentElement('afterend', b));
         bar.style.display = 'none';
       } else if (++n > 120) clearInterval(t);
     }, 500);
@@ -1735,6 +1746,8 @@ waitUI(function () {
         else btn.onclick = () => toggleNamed(DIR_NAME, btn, dock);
         dock.appendChild(btn);
       });
+    } else if (def.marksDock) {
+      /* v153：三个 pj 按钮（角色/场景/导出）由 adoptProjectButtons 搬进来，这里只做门控 */
     } else {
       def.groupIds.forEach(gid => dock.appendChild(makeGroupBtn(gid, dock)));
     }
@@ -1758,7 +1771,7 @@ waitUI(function () {
     function setCollapsed(v) {
       st.collapsed = v;
       dock.classList.toggle('sd-collapsed', v);
-      handle.innerHTML = v ? def.label : '≡';
+      handle.innerHTML = v ? (def.collapsedLabel || def.label) : '≡';
       if (v) closeAll(st); else applyDockPos(st);
     }
     collapse.onclick = (e) => { e.stopPropagation(); setCollapsed(!st.collapsed); };

@@ -167,14 +167,20 @@
         barEl = el('div', 'pj-bar');
         var saveBtn = el('button', 'pj-bar-btn', '💾 保存');
         saveBtn.addEventListener('click', function () { saveProject(); });
-        /* v101b MYT-0007：卡组按钮进顶栏（老板 21:20 裁定 1：保存/返回那组） */
-        cgBtn = el('button', 'pj-bar-btn', '🎭 选择卡组');
+        /* v101b MYT-0007：卡组按钮进顶栏（老板 21:20 裁定 1：保存/返回那组）
+         * v153 老板 12-22：这三个按钮独立成「标记分组」停靠组（默顶部、可拖/可收起），
+         * 名称简化为 角色 / 场景 / 导出；data-marks-btn 让 dock.js 把它们挪到新组，
+         * 保存/返回 继续留在顶部菜单停靠栏。 */
+        cgBtn = el('button', 'pj-bar-btn', '🎭 角色');
+        cgBtn.setAttribute('data-marks-btn', 'role');
         cgBtn.addEventListener('click', function () { openGroupPickerBar(); });
         /* v134 MYT-0012 F-08：3D 工程绑定场景资产组（存 moyutai-scene-sg-<工程>，marks 导出同批带出） */
-        sceneBtn = el('button', 'pj-bar-btn', '🏞 选择场景组');
+        sceneBtn = el('button', 'pj-bar-btn', '🏞 场景');
+        sceneBtn.setAttribute('data-marks-btn', 'scene');
         sceneBtn.addEventListener('click', function () { openScenePickerBar(); });
         /* v101 MYT-0007：3D 场景 marks 导出（卡组绑定后一键出遮罩包） */
-        marksBtn = el('button', 'pj-bar-btn', '⬇ 导出标记成果');
+        marksBtn = el('button', 'pj-bar-btn', '⬇ 导出');
+        marksBtn.setAttribute('data-marks-btn', 'export');
         marksBtn.addEventListener('click', function () { onExportMarksClick(); });
         var backBtn = el('button', 'pj-bar-btn', '← 返回');
         backBtn.addEventListener('click', function () { backToProjects(); });
@@ -386,6 +392,7 @@
         lastSavedSnapshot = null;
         page.classList.add('open');
         barEl.classList.remove('open');
+        document.body.classList.remove('sd-marks-on');   /* v153：工程列表页藏标记分组 */
         syncEditorBar();
         refreshList();
     }
@@ -395,9 +402,11 @@
         barEl.classList.add('open');
         /* v101b MYT-0007：卡组/导出按钮只对 3D（model）工程亮——音视频/图片工程路由走了 AV/IMG，到不了这里，护一手 */
         var isModel = projectModeOf(currentProject) === 'model';
-        if (cgBtn) cgBtn.style.display = isModel ? '' : 'none';
-        if (marksBtn) marksBtn.style.display = isModel ? '' : 'none';
-        if (sceneBtn) sceneBtn.style.display = isModel ? '' : 'none';   /* v134 MYT-0012：场景组钮同卡组钮，仅 3D 工程 */
+        /* v153：三个标记按钮已独立成「标记分组」停靠组（默顶部），整组随 3D 工程显隐 */
+        document.body.classList.toggle('sd-marks-on', isModel);
+        if (cgBtn) cgBtn.style.display = '';
+        if (marksBtn) marksBtn.style.display = '';
+        if (sceneBtn) sceneBtn.style.display = '';
         syncEditorBar();
     }
 

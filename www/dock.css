@@ -260,6 +260,21 @@ body.sd-tool-yield .sd-dock.sd-bottom { display:none !important; }
 /* :not(.sd-collapsed) —— 折叠态必须藏住，否则 !important 会压过 .sd-collapsed .sd-adopted 的隐藏规则 */
 body.sd-has-bar .sd-dock:not(.sd-collapsed) .sd-pjbtn { display:flex !important; align-items:center; }
 
+/* ===== v153：3D 标记分组（角色/场景/导出，默认顶部，可拖/吸附/收起） ===== */
+/* 仅在 3D 工程编辑页显示（projects-ui 按 isModel 置 body.sd-marks-on） */
+body:not(.sd-marks-on) .sd-dock[data-dock="marks"] { display:none !important; }
+/* 三个按钮是文字钮（不是纯图标），放开 .sd-adopted 的 2.5rem 宽高限制 */
+.sd-dock[data-dock="marks"] .sd-marks-btn {
+  width:auto !important; max-width:none !important; min-width:0 !important;
+  height:2.5rem !important; padding:0 .7rem !important; gap:4px;
+  font-size:.86rem; white-space:nowrap;
+}
+/* 折叠态：三个按钮走 .sd-collapsed .sd-adopted 的隐藏规则（已全局） */
+/* 默认顶部位置：水平居中（避开左上角菜单/保存条停靠区） */
+body.sd-marks-on .sd-dock[data-dock="marks"].sd-top { left:50%; transform:translateX(-50%); }
+/* 不被已收编隐藏的 pj-bar 避让规则抬高（--sd-bar-bottom 清 0 后回退 46px） */
+body.sd-has-bar .sd-dock[data-dock="marks"].sd-top { top: calc(env(safe-area-inset-top, 0px) + 10px); }
+
 /* ===== v20 渲染照片预览层（长按保存） ===== */
 #sd-shot-preview { position:fixed; inset:0; z-index:2000; display:flex; flex-direction:column;
   align-items:center; justify-content:center; gap:10px; background:rgba(2,6,23,.94);

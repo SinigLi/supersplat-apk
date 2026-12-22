@@ -54,7 +54,7 @@ check('UI：保存链路仍走 CC.renameCard + saveData + 标题刷新', /window
 check('UI：完成/✕/遮罩关闭链路未变（closeProps 保存退出）', /dlg\.querySelector\('\[data-astok\]'\)\.addEventListener\('click', closeProps\)/.test(cg));
 
 /* ---------- 缓存键 ---------- */
-check('index.html：APP_VER v152', ih.includes("__APP_VER = window.__APP_VER || 'v152'"));
+check('index.html：APP_VER ≥ v152', /__APP_VER = window\.__APP_VER \|\| 'v15[2-9]'/.test(ih));
 check('index.html：av-ui v152', ih.includes('av-ui.js?v=152'));
 check('index.html：cardgroups-ui v152', ih.includes('cardgroups-ui.js?v=152'));
 

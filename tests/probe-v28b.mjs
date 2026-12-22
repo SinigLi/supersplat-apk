@@ -103,6 +103,12 @@ try {
     check('save bar visible in editor', barShown === true);
     await sleep(600);
 
+    const dockIds = await evalJs(`(() => {
+        const top = document.querySelector('.sd-dock.sd-top');
+        const left = document.querySelector('.sd-dock.sd-left');
+        const right = document.querySelector('.sd-dock.sd-right');
+        return { top: top?.dataset.dock || '', left: left?.dataset.dock || '', right: right?.dataset.dock || '' };
+    })()`);
     const bar = await evalJs(rectOf('.pj-bar'));
     const top = await evalJs(rectOf('.sd-dock.sd-top'));
     const left = await evalJs(rectOf('.sd-dock.sd-left'));
@@ -113,30 +119,47 @@ try {
     console.log('left', JSON.stringify(left));
     console.log('right', JSON.stringify(right));
 
-    check('save bar pinned at expected spot',
-        bar && bar.left === 8 && bar.top === 8,
-        `left=${bar?.left} top=${bar?.top}`);
+    /* v34 起架构变了：保存/返回条本身已 display:none，按钮被收编进停靠栏，
+     * 所以 .pj-bar 的 rect 恒为 0（旧断言“left=8/top=8”已过时）。
+     * 改验真意：条子被隐藏、按钮活着在 dock 里、左右停靠区不压住任何可见 pj 按钮。 */
+    check('save bar hidden (buttons adopted into dock)',
+        bar && bar.display === 'none' && bar.h === 0,
+        `display=${bar?.display} h=${bar?.h}`);
 
-    check('top dock clears the bar', top && bar && top.top >= bar.bottom,
-        `dock.top=${top?.top} bar.bottom=${bar?.bottom}`);
+    const pjBtns = await evalJs(`(() => {
+        const out = [];
+        document.querySelectorAll('.pj-bar-btn').forEach(b => {
+            const cs = getComputedStyle(b);
+            if (cs.display === 'none') return;
+            const r = b.getBoundingClientRect();
+            const dn = b.closest('.sd-dock');
+            out.push({ txt: b.textContent.trim(), ownerDock: dn ? dn.dataset.dock : '',
+                       left: Math.round(r.left), top: Math.round(r.top),
+                       right: Math.round(r.right), bottom: Math.round(r.bottom) });
+        });
+        return out;
+    })()`);
+    check('adopted pj buttons are visible somewhere', pjBtns.length >= 2, JSON.stringify(pjBtns.map(b => b.txt)));
 
-    check('top dock does not overlap bar', top && bar && !intersects(top, bar),
-        top && bar ? `dock=[${top.left},${top.top},${top.right},${top.bottom}]` : '');
+    /* 按钮可能就在该 dock 内部（标记分组自己装着三个按钮），要排除自身子元素 */
+    const hit = (dockSel, dock, bs) => dock && bs.some(b => b.ownerDock !== dockSel &&
+        !(dock.right <= b.left || dock.left >= b.right || dock.bottom <= b.top || dock.top >= b.bottom));
+
+    check('top dock does not cover any pj button', !hit(dockIds.top, top, pjBtns),
+        top ? `dock=[${top.left},${top.top},${top.right},${top.bottom}]` : 'no top dock');
 
     // 左侧停靠组当前布局里不存在（只有顶/底/右），缺失不算失败；
     // 有的话照样要检查避让。
     if (left) {
-        check('left dock clears the bar', left.top >= bar.bottom,
-            `dock.top=${left.top} bar.bottom=${bar.bottom}`);
-        check('left dock does not overlap bar', !intersects(left, bar));
+        check('left dock does not cover any pj button', !hit(dockIds.left, left, pjBtns),
+            `dock=[${left.left},${left.top},${left.right},${left.bottom}]`);
     } else {
         console.log('SKIP  left dock not configured in this layout');
     }
 
     if (right) {
-        check('right dock clears the bar', right.top >= bar.bottom,
-            `dock.top=${right.top} bar.bottom=${bar.bottom}`);
-        check('right dock does not overlap bar', !intersects(right, bar));
+        check('right dock does not cover any pj button', !hit(dockIds.right, right, pjBtns),
+            `dock=[${right.left},${right.top},${right.right},${right.bottom}]`);
     } else {
         check('right dock present', false, 'missing .sd-dock.sd-right');
     }
