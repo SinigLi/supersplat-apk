@@ -389,3 +389,47 @@ body:not(.sd-has-bar) .sd-dock[data-dock="file"] {
 .sd-nav-btn:active { opacity:.85; }
 .sd-vp-steprow { gap:.4rem; align-items:center; }
 .sd-nav-step { flex:0 0 7rem !important; min-height:2.2rem !important; }
+
+/* ===== v154 老板 12-23：视口/机位面板紧凑化 + 顶部避让 =====
+ * 面板原本 730px 高（844 屏），顶部压在「标记分组」停靠栏上，且一屏塞不下要滚。
+ * 这里压间距/字号/行高，参数信息块也从 50px 降到 ~32px。
+ * 顶部避让由 dock.js 的 placeWrap/placeNamed 动态写 max-height，CSS 只负责收紧。 */
+.sd-vp-panel, .sd-shot-panel { gap:4px !important; padding:7px !important; }
+.sd-vp-panel .sd-dir-hint, .sd-shot-panel .sd-dir-hint {
+  font-size:.92rem; line-height:1.32; padding:.1rem 2px;
+}
+.sd-vp-panel .sd-sect, .sd-shot-panel .sd-sect {
+  font-size:.92rem; padding:.5rem 0 0; margin-top:.2rem;
+}
+.sd-vp-panel .sd-kv, .sd-shot-panel .sd-kv { padding:.1rem 0; gap:.4rem; }
+.sd-vp-panel .sd-kv-v, .sd-shot-panel .sd-kv-v {
+  font-size:1rem; padding:.32rem .5rem; border-radius:.4rem;
+}
+.sd-vp-panel .sd-kv .sd-dv-lab, .sd-shot-panel .sd-kv .sd-dv-lab { flex:0 0 4.4rem; font-size:1rem; }
+.sd-vp-panel .sd-sect + .sd-kv:first-of-type { padding-top:0; }
+.sd-shot-panel .sd-nudge-btn, .sd-shot-panel .sd-rot-btn { min-height:2.2rem; font-size:1rem; }
+.sd-shot-panel .sd-nudge { gap:.4rem; }
+.sd-shot-panel .sd-rot-grid { gap:.4rem; }
+.sd-vp-panel .sd-dv { padding:.1rem .2rem; }
+.sd-vp-panel .sd-dv-t { font-size:.82rem; letter-spacing:.06em; }
+.sd-vp-panel .sd-dv-v { font-size:1.02rem; }
+.sd-vp-panel .sd-dv-r { font-size:.72rem; }
+/* 视口面板：模式四钮所在行也收紧 */
+.sd-vp-panel .sd-vp-modes { gap:.35rem; }
+.sd-vp-panel .sd-dir-row { gap:.35rem; }
+/* 机位面板：动作按钮高度略降（文字仍单行） */
+.sd-shot-panel .sd-shot-btn { min-height:2.3rem; }
+
+/* v154 面板内可折叠只读区（参数） */
+.sd-vp-panel .sd-more, .sd-shot-panel .sd-more { display:block; }
+.sd-vp-panel .sd-more > summary, .sd-shot-panel .sd-more > summary {
+  cursor:pointer; list-style:none; user-select:none;
+}
+.sd-vp-panel .sd-more > summary::-webkit-details-marker,
+.sd-shot-panel .sd-more > summary::-webkit-details-marker { display:none; }
+.sd-vp-panel .sd-more > summary::after,
+.sd-shot-panel .sd-more > summary::after {
+  content:' ▾'; color:#64748b; font-size:.9em;
+}
+.sd-vp-panel .sd-more[open] > summary::after,
+.sd-shot-panel .sd-more[open] > summary::after { content:' ▴'; }

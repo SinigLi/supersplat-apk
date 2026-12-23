@@ -166,9 +166,13 @@ S.video('P1', meta, marks, (m, k) => { saved = { m: JSON.parse(JSON.stringify(m)
     ok('改名后文案与新实现一致', /下次打开时可批量更新引用/.test(auiSrc) && !/下次打开时提示同步/.test(auiSrc));
     ok('ASSETS_UI 提供 confirmSceneRename', /confirmSceneRename: function \(project, pairs\)/.test(auiSrc));
     ok('index.html 引入 scene-rename-sync', /scene-rename-sync\.js\?v=147/.test(html));
-    ok('index.html 缓存键 v147/v148', ['assets.js?v=147', 'cardgroups-ui.js?v=152', 'assets-ui.js?v=147', 'av-ui.js?v=152', 'av-store.js?v=151', 'projects-ui.js?v=153', 'dock.js?v=153']
+    ok('index.html 缓存键 v147/v148', ['assets.js?v=147', 'cardgroups-ui.js?v=152', 'assets-ui.js?v=147', 'av-ui.js?v=152', 'av-store.js?v=151', 'projects-ui.js?v=154', 'dock.js?v=154']
       .every((k) => html.includes(k)), 'missing cache key');
-    ok('dock 监听同步完成事件', /scene-rename-synced/.test(www('dock.js')));
+    /* v154：机位面板的场景绑定 UI 已移除（老板 12-23），dock 侧不再需要监听该事件；
+     * 事件链本身仍必须存在（sync 模块声明 + projects-ui 派发）。 */
+    ok('同步完成事件链路仍在（v154 起 dock 侧不再监听）',
+      /scene-rename-synced/.test(www('scene-rename-sync.js')) &&
+      /dispatchEvent\(new Event\('scene-rename-synced'\)\)/.test(pjSrc));
 
     console.log('\n' + (fail === 0 ? 'V147 PASS ' + pass + '/' + pass : 'V147 FAIL pass=' + pass + ' fail=' + fail));
     process.exit(fail === 0 ? 0 : 1);

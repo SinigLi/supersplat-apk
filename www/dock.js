@@ -164,7 +164,7 @@ waitUI(function () {
     '<div class="sd-dir-row"><select class="sd-dir-clips" title="动作"></select>' +
     '<button class="sd-dir-btn" data-act="playpause" title="播放/暂停">⏯</button></div>' +
     '<div class="sd-dir-row"><select class="sd-dir-tints" title="颜色"></select>' +
-    '<button class="sd-dir-btn sd-dir-tag" data-act="tagchar" title="角色打标：把选中人偶改绑到其他角色卡（遮罩导出用）">🎭 角色打标</button>' +
+    '<button class="sd-dir-btn sd-dir-tag" data-act="tagchar" title="角色：把选中人偶改绑到其他角色卡（遮罩导出用）">🎭 角色</button>' +
     '<button class="sd-dir-btn sd-dir-desc" data-act="desc" title="描述：给选中人偶绑定的角色填全局描述 / 提示词扩写（随 Marks 导出）">📝</button></div>' +
     '<div class="sd-dir-row"><button class="sd-dir-btn" data-act="import" title="导入资产（泼溅 / 3D 模型，按后缀自动识别）">📥</button>' +
     '<button class="sd-dir-btn" data-act="delete" title="删除选中对象">🗑</button>' +
@@ -330,7 +330,8 @@ waitUI(function () {
       if (old) { if (old.__sdOutside) document.removeEventListener('pointerdown', old.__sdOutside); old.remove(); return; }
       const panel = document.createElement('div');
       panel.className = 'img-tag-desc-panel';
-      panel.style.cssText = 'position:fixed;z-index:400;width:min(78vw,300px);max-height:70vh;overflow-y:auto;background:rgba(24,26,32,0.97);border:1px solid #3a3a3d;border-radius:12px;padding:10px 12px;color:#e6eef9;display:flex;flex-direction:column;gap:6px';
+      /* v154 老板 12-23：z-index 400 会被导演台面板（sd-sub-wrap 999）压住，抬到 1250；仍低于全屏层 1300 */
+      panel.style.cssText = 'position:fixed;z-index:1250;width:min(78vw,300px);max-height:60vh;overflow-y:auto;background:rgba(24,26,32,0.98);border:1px solid #3a3a3d;border-radius:12px;padding:10px 12px;color:#e6eef9;display:flex;flex-direction:column;gap:6px;box-shadow:0 6px 24px rgba(0,0,0,.6)';
       panel.id = 'sdTagDescPanel';
       const mk = (label, group, field) => {
         var ttl = document.createElement('div'); ttl.textContent = label + '（' + card.name + '）'; ttl.style.cssText = 'font-size:11px;color:#8fa3bd'; panel.appendChild(ttl);
@@ -367,9 +368,13 @@ waitUI(function () {
       const btn = document.querySelector('.sd-dir-desc');
       const rect = btn ? btn.getBoundingClientRect() : { left: window.innerWidth / 2, width: 0, top: window.innerHeight / 2 };
       requestAnimationFrame(function () {
-        const w = panel.offsetWidth || 280;
-        panel.style.left = Math.max(8, Math.min(rect.left + rect.width / 2 - w / 2, window.innerWidth - w - 8)) + 'px';
-        panel.style.top = Math.max(8, rect.top - panel.offsetHeight - 10) + 'px';
+        const w = panel.offsetWidth || 280, h = panel.offsetHeight || 240;
+        const pad = 8;
+        panel.style.left = Math.max(pad, Math.min(rect.left + rect.width / 2 - w / 2, window.innerWidth - w - pad)) + 'px';
+        /* v154：按钮上方放得下就放上方，放不下改放下方，最后再夹一遍，避免出屏 */
+        let top = rect.top - h - 10;
+        if (top < pad) top = Math.min(rect.bottom + 10, window.innerHeight - h - pad);
+        panel.style.top = Math.max(pad, Math.min(top, window.innerHeight - h - pad)) + 'px';
       });
     }
 
@@ -536,7 +541,7 @@ waitUI(function () {
         } else {
           const selMeta = (d.listPuppets ? d.listPuppets() : []).filter(function (p) { return p.selected; })[0];
           const sel = selMeta ? (d.puppets || []).filter(function (p) { return p.id === selMeta.id; })[0] : null;
-          if (!sel) { showMsg('先点选一个人偶，再按「角色打标」'); return; }
+          if (!sel) { showMsg('先点选一个人偶，再按「角色」'); return; }
           openCardPickDock(function (card) {
             const old = sel.name;
             sel.cardId = card.id;
@@ -927,10 +932,12 @@ waitUI(function () {
         '<button class="sd-dir-btn sd-shot-btn sd-shot-mini" data-navstep="reset" title="按当前场景大小重算步进值">↺</button>' +
       '</div>' +
       '<div class="sd-dir-hint" data-vp="navhint">场景半径 —</div>' +
-      '<div class="sd-sect">参数信息（只读 · 实时）</div>' +
-      '<div class="sd-kv"><span class="sd-dv-lab">位置</span><span class="sd-kv-v" data-vp="pos"></span></div>' +
-      '<div class="sd-kv"><span class="sd-dv-lab">方向</span><span class="sd-kv-v" data-vp="tgt"></span></div>' +
-      '<div class="sd-kv"><span class="sd-dv-lab">旋转角</span><span class="sd-kv-v" data-vp="rot"></span></div>';
+      /* v154：参数只读区默认折叠（面板太高，一屏放不下）；元素仍在 DOM，轮询读取不受影响 */
+      '<details class="sd-more"><summary class="sd-sect">参数（只读 · 实时）</summary>' +
+        '<div class="sd-kv"><span class="sd-dv-lab">位置</span><span class="sd-kv-v" data-vp="pos"></span></div>' +
+        '<div class="sd-kv"><span class="sd-dv-lab">方向</span><span class="sd-kv-v" data-vp="tgt"></span></div>' +
+        '<div class="sd-kv"><span class="sd-dv-lab">旋转角</span><span class="sd-kv-v" data-vp="rot"></span></div>' +
+      '</details>';
 
     const q = s => wrap.querySelector(s);
     const vp = { auto: true, near: 0.1, far: 1000, focal: 50 };
@@ -1114,28 +1121,24 @@ waitUI(function () {
     wrap.classList.add("sd-dir-panel", "sd-shot-panel");
     wrap.innerHTML =
       '<div class="sd-view-banner" data-shot="viewbanner" hidden>🎬 机位模式：<b data-shot="viewname"></b> · 调整即时生效</div>' +
-      '<div class="sd-dir-row sd-shot-pick-row">' +
-        '<select class="sd-shot-list" title="机位列表"></select>' +
-        '<button class="sd-dir-btn sd-shot-btn sd-shot-mini" data-shot="rename" title="重命名选中的机位">✏️</button>' +
-        '<button class="sd-dir-btn sd-shot-btn sd-shot-mini" data-shot="add" title="新增机位：记录当前视角（含裁剪/焦距）">＋</button>' +
-      '</div>' +
+      /* v154：改名行置顶（老板 12-23：键盘弹出后底部输入框会被挡住） */
       '<div class="sd-dir-row sd-shot-edit-row" hidden>' +
         '<input class="sd-shot-edit" type="text" maxlength="50" placeholder="机位名称">' +
         '<button class="sd-dir-btn sd-shot-btn sd-shot-mini" data-shot="rename-ok" title="确定">✓</button>' +
         '<button class="sd-dir-btn sd-shot-btn sd-shot-mini" data-shot="rename-no" title="取消">✕</button>' +
       '</div>' +
+      '<div class="sd-dir-row sd-shot-pick-row">' +
+        '<select class="sd-shot-list" title="机位列表"></select>' +
+        '<button class="sd-dir-btn sd-shot-btn sd-shot-mini" data-shot="rename" title="重命名选中的机位">✏️</button>' +
+        '<button class="sd-dir-btn sd-shot-btn sd-shot-mini" data-shot="add" title="新增机位：记录当前视角（含裁剪/焦距）">＋</button>' +
+      '</div>' +
+      '<div class="sd-dir-row">' +
+        '<button class="sd-dir-btn sd-shot-btn" data-shot="goto" title="进入该机位视角（已有其他机位视图会先退出并保存，再点退出）">👁 查看</button>' +
+        '<button class="sd-dir-btn sd-shot-btn" data-shot="render" title="渲染照片：按所选画幅从机位出 PNG">📷 渲染</button>' +
+      '</div>' +
       '<div class="sd-dir-row">' +
         '<button class="sd-dir-btn sd-shot-btn" data-shot="relocate" title="重定位：把选中的机位移到当前视角（含裁剪/焦距）">📍 重定位</button>' +
         '<button class="sd-dir-btn sd-shot-btn" data-shot="remove" title="移除选中的机位">－ 移除</button>' +
-      '</div>' +
-      /* v134 MYT-0012 F-10：机位级场景绑定（3D 两层：机位 > 工程 > 无） */
-      '<div class="sd-dir-row">' +
-        '<button class="sd-dir-btn sd-shot-btn" data-shot="scene" title="给选中机位绑定场景图（资产库·场景资产）">🏞 场景</button>' +
-        '<span data-shot="scenetxt" style="flex:1;min-width:0;font-size:12px;color:#8b98ad;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>' +
-      '</div>' +
-      '<div class="sd-dir-row">' +
-        '<button class="sd-dir-btn sd-shot-btn" data-shot="goto" title="进入该机位视角（再点退出并保存）">👁 查看</button>' +
-        '<button class="sd-dir-btn sd-shot-btn" data-shot="render" title="渲染照片：按所选画幅从机位出 PNG">📷 渲染</button>' +
       '</div>' +
       '<div class="sd-dir-row sd-vp-cliprow">' +
         '<span class="sd-dv-lab">画幅</span>' +
@@ -1158,11 +1161,11 @@ waitUI(function () {
         '<span class="sd-dv-lab">焦距</span>' +
         dvHtml("sv-foc", "焦距", "FOCAL", "sd-dv-foc", "1 – 500") +
       '</div>' +
-      '<div class="sd-dir-hint" data-shot="edithint">进入视角后才能编辑该机位参数（画面即机位视角）</div>' +
+      '<div class="sd-dir-hint" data-shot="edithint">进入视角后才能改该机位参数</div>' +
       '<div class="sd-dir-row">' +
         '<button class="sd-dir-btn sd-shot-btn" data-shot="reset" title="回到进入视角时机位的样子">↺ 恢复默认</button>' +
       '</div>' +
-      '<div class="sd-sect">步进移动（机身与看向点一起动，朝向不变）</div>' +
+      '<div class="sd-sect">步进（机身与看向点一起动）</div>' +
       '<div class="sd-dir-row">' +
         '<span class="sd-dv-lab">步进</span>' +
         '<input class="sd-num" data-shot="step" type="number" step="0.01" min="0.001" value="0.1" title="每次点按的移动距离（米）">' +
@@ -1176,7 +1179,11 @@ waitUI(function () {
         '<button class="sd-nudge-btn" data-nudge="fwd" title="前移（朝看向方向）">前</button>' +
         '<button class="sd-nudge-btn" data-nudge="back" title="后移">后</button>' +
       '</div>' +
-      '<div class="sd-sect">旋转（<input class="sd-num sd-num-mini" data-shot="astep" type="number" step="1" min="0.5" value="3" title="每次点按的旋转角度"> 度/次）</div>' +
+      '<div class="sd-dir-row">' +
+        '<span class="sd-dv-lab">旋转</span>' +
+        '<input class="sd-num sd-num-mini" data-shot="astep" type="number" step="1" min="0.5" value="3" title="每次点按的旋转角度">' +
+        '<span class="sd-dv-lab">度/次</span>' +
+      '</div>' +
       '<div class="sd-rot-grid">' +
         '<span class="sd-dv-lab">水平</span>' +
         '<button class="sd-rot-btn" data-rot="yaw+" title="水平角 +">＋</button>' +
@@ -1188,10 +1195,12 @@ waitUI(function () {
         '<button class="sd-rot-btn" data-rot="roll+" title="倾斜角 +（画面顺歪）">＋</button>' +
         '<button class="sd-rot-btn" data-rot="roll-" title="倾斜角 −（画面逆歪）">－</button>' +
       '</div>' +
-      '<div class="sd-sect">参数信息（只读 · 不常用）</div>' +
-      '<div class="sd-kv"><span class="sd-dv-lab">位置</span><span class="sd-kv-v" data-sv="pos"></span></div>' +
-      '<div class="sd-kv"><span class="sd-dv-lab">方向</span><span class="sd-kv-v" data-sv="tgt"></span></div>' +
-      '<div class="sd-kv"><span class="sd-dv-lab">旋转角</span><span class="sd-kv-v" data-sv="rot"></span></div>';
+      /* v154：参数只读区默认折叠（面板太高，一屏放不下）；元素仍在 DOM，读取方不受影响 */
+      '<details class="sd-more"><summary class="sd-sect">参数（只读）</summary>' +
+        '<div class="sd-kv"><span class="sd-dv-lab">位置</span><span class="sd-kv-v" data-sv="pos"></span></div>' +
+        '<div class="sd-kv"><span class="sd-dv-lab">方向</span><span class="sd-kv-v" data-sv="tgt"></span></div>' +
+        '<div class="sd-kv"><span class="sd-dv-lab">旋转角</span><span class="sd-kv-v" data-sv="rot"></span></div>' +
+      '</details>';
 
     const q = s => wrap.querySelector(s);
     const list = q(".sd-shot-list");
@@ -1367,12 +1376,14 @@ waitUI(function () {
     };
 
     // #5：查看 = 进入机位视角；正在查看时 = 退出并保存
+    /* v154 老板 12-23：正在看 A 时点 B，直接退出 A 再进 B，不再弹「先选中正在查看的机位」。
+     * 引擎 enterShotView 内部已自带 exitShotView(true)，这里只区分「点的是当前机位 = 退出」和「换机位 = 切换」。 */
     if (bGo) bGo.onclick = (e) => {
       e.stopPropagation();
       const d = window.__director; const id = curId();
       if (!d) { showMsg("导演台模块未就绪"); return; }
-      if (d.getShotViewId && d.getShotViewId()) {
-        if (d.getShotViewId() !== id) { showMsg("先选中正在查看的机位"); return; }
+      const viewId = d.getShotViewId ? d.getShotViewId() : 0;
+      if (viewId && viewId === id) {
         const r = d.exitShotView(true);
         fill();
         if (list) list.value = String(id);
@@ -1380,11 +1391,14 @@ waitUI(function () {
         return;
       }
       if (!id) { showMsg("先选一个机位"); return; }
+      const switching = !!viewId;
       const r = d.enterShotView(id);
       if (r === "ok") {
         fill();
         if (list) list.value = String(id);
-        showMsg("已进入机位视角：调整即时生效，移动视口会被提醒");
+        showMsg(switching
+          ? "已退出上一个机位视角（已保存），进入「" + (curShot() ? curShot().name : "") + "」"
+          : "已进入机位视角：调整即时生效，移动视口会被提醒");
       } else showMsg("没有这个机位");
     };
 
@@ -1403,39 +1417,11 @@ waitUI(function () {
       }
     };
 
-    /* v134 MYT-0012 F-10：机位级场景绑定（3D 两层：机位 marks[].scene > 工程 > 无）。 */
-    function sceneKey() { return "moyutai-scene-shots-" + (window.__sceneProjectName || "default"); }
-    function sceneMap() {
-      try { return JSON.parse(localStorage.getItem(sceneKey()) || "{}") || {}; } catch (e) { return {}; }
-    }
-    function sceneSave(map) {
-      try { localStorage.setItem(sceneKey(), JSON.stringify(map)); } catch (e) { }
-    }
-    document.addEventListener('scene-rename-synced', () => sceneTxtFill());
-    function sceneTxtFill() {
-      const el = document.querySelector('[data-shot="scenetxt"]');
-      if (!el) return;
-      const id = curId();
-      const map = sceneMap();
-      el.textContent = id && map[String(id)] ? ("场景：" + map[String(id)]) : (id ? "场景：用工程默认" : "");
-    }
-    const bScene = btn("scene");
-    if (bScene) bScene.onclick = (e) => {
-      e.stopPropagation();
-      const id = curId();
-      if (!id) { showMsg("先选一个机位"); return; }
-      if (!window.ASSETS_UI) { showMsg("资产库模块未加载"); return; }
-      const sgId = localStorage.getItem("moyutai-scene-sg-" + (window.__sceneProjectName || "default"));
-      if (!sgId) { showMsg("先在编辑器顶栏「选择场景组」绑定场景资产组"); return; }
-      window.ASSETS_UI.pickScene({ groupId: sgId, current: sceneMap()[String(id)], allowClear: true }).then(r => {
-        if (!r) return;
-        const map = sceneMap();
-        if (r.name == null) { delete map[String(id)]; showMsg("已清除该机位场景（用工程默认）"); }
-        else { map[String(id)] = r.name; showMsg("机位场景已设：" + r.name); }
-        sceneSave(map);
-        sceneTxtFill();
-      });
-    };
+    /* v134 MYT-0012 F-10 机位级场景绑定：v154 按老板 12-23 要求移出面板 UI，
+     * 仅在导出（projects-ui）与场景改名同步时读旧数据，不再提供面板入口。 */
+    /* v154：机位面板已无场景绑定入口（老板 12-23）；场景改名时面板无需刷新。 */
+    /* v154：面板不再有场景绑定入口；函数保留为空实现（fill() 与改名同步事件仍会调） */
+    function sceneTxtFill() { }
 
     if (bReset) bReset.onclick = (e) => {
       e.stopPropagation();
@@ -1808,6 +1794,36 @@ waitUI(function () {
     }
   }
 
+  /* v154 老板 12-23：子面板不要压在顶部「标记分组」停靠栏上。
+   * 做法：拿 marks 停靠栏（或任一同区域顶部 dock）的实际底边，把面板顶边推到它下面，
+   * 同时收紧 max-height，保证面板还在屏内。没开标记分组时（非 3D 页）自动跳过。 */
+  function avoidTopDocks(wrap, top, left, w, h) {
+    var pad = 8;
+    var floors = [];
+    document.querySelectorAll('.sd-dock').forEach(function (d) {
+      if (d.contains(wrap)) return;
+      var r = d.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return;                    // 折叠/隐藏态跳过
+      if (d.classList.contains('sd-collapsed')) return;
+      var horizontal = d.classList.contains('sd-top') || d.classList.contains('sd-bottom');
+      if (!horizontal) return;                                     // 只避让横向停靠栏
+      /* 只避让上半屏那一条（标记分组/菜单），底部「工具」栏不该把面板往下压 */
+      if (r.top > window.innerHeight * 0.4) return;
+      var overlapsX = !(r.right <= left || r.left >= left + w);
+      if (!overlapsX) return;
+      if (r.bottom <= top + 1) return;                             // 已在其下方
+      floors.push(r.bottom + 6);
+    });
+    if (!floors.length) return { top: top, maxH: 0 };
+    var floor = Math.max.apply(null, floors);
+    /* max-height 只约束内容盒，内边距/边框会额外撑高；用计算样式取，别依赖二次布局后的 rect */
+    var cs0 = getComputedStyle(wrap);
+    var chrome = (parseFloat(cs0.paddingTop) || 0) + (parseFloat(cs0.paddingBottom) || 0) +
+                 (parseFloat(cs0.borderTopWidth) || 0) + (parseFloat(cs0.borderBottomWidth) || 0);
+    var maxH = Math.max(160, window.innerHeight - floor - pad - chrome);
+    return { top: floor, maxH: maxH, chrome: chrome };
+  }
+
   function placeNamed(name, g, st) {
     const wrap = allPanels.get(name);
     wrap.style.left = ''; wrap.style.top = '';
@@ -1829,6 +1845,15 @@ waitUI(function () {
       let top = Math.max(8, Math.min(b.top + b.height/2 - w.height/2, innerHeight - w.height - 8));
       let left = st.pos==='left' ? b.right + 10 + stagger : b.left - w.width - 10 - stagger;
       left = Math.max(8, Math.min(left, innerWidth - w.width - 8));
+      /* v154：竖排/横排都先避让顶部停靠栏，再夹屏 */
+      var av = avoidTopDocks(wrap, top, left, w.width, w.height);
+      if (av.maxH) {
+        wrap.style.maxHeight = av.maxH + 'px';
+        top = Math.max(8, Math.min(av.top, innerHeight - av.maxH - av.chrome - 8));
+      } else {
+        top = Math.max(8, Math.min(top, innerHeight - w.height - 8));
+        wrap.style.maxHeight = '';
+      }
       wrap.style.left = left + 'px'; wrap.style.top = top + 'px';
     }
   }
@@ -1912,6 +1937,15 @@ waitUI(function () {
       let top = Math.max(8, Math.min(b.top + b.height/2 - w.height/2, innerHeight - w.height - 8));
       let left = st.pos==='left' ? b.right + 10 + stagger : b.left - w.width - 10 - stagger;
       left = Math.max(8, Math.min(left, innerWidth - w.width - 8));
+      /* v154：同上，避让顶部停靠栏后再夹屏 */
+      var av2 = avoidTopDocks(wrap, top, left, w.width, w.height);
+      if (av2.maxH) {
+        wrap.style.maxHeight = av2.maxH + 'px';
+        top = Math.max(8, Math.min(av2.top, innerHeight - av2.maxH - av2.chrome - 8));
+      } else {
+        top = Math.max(8, Math.min(top, innerHeight - w.height - 8));
+        wrap.style.maxHeight = '';
+      }
       wrap.style.left = left + 'px'; wrap.style.top = top + 'px';
     }
   }
