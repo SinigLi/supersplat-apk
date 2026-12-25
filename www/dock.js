@@ -165,7 +165,7 @@ waitUI(function () {
     '<button class="sd-dir-btn" data-act="playpause" title="播放/暂停">⏯</button></div>' +
     '<div class="sd-dir-row"><select class="sd-dir-tints" title="颜色"></select>' +
     '<button class="sd-dir-btn sd-dir-tag" data-act="tagchar" title="角色：把选中人偶改绑到其他角色卡（遮罩导出用）">🎭 角色</button>' +
-    '<button class="sd-dir-btn sd-dir-desc" data-act="desc" title="描述：给选中人偶绑定的角色填全局描述 / 提示词扩写（随 Marks 导出）">📝</button></div>' +
+    '<button class="sd-dir-btn sd-dir-desc" data-act="desc" title="描述：给选中人偶填系统控制参数 / 提示词扩写（随 Marks 导出）；顶部可改人偶名">📝</button></div>' +
     '<div class="sd-dir-row"><button class="sd-dir-btn" data-act="import" title="导入资产（泼溅 / 3D 模型，按后缀自动识别）">📥</button>' +
     '<button class="sd-dir-btn" data-act="delete" title="删除选中对象">🗑</button>' +
     '<button class="sd-dir-btn sd-dir-scene" data-act="scene" data-role="scene-toggle" title="资产列表（人偶/道具/泼溅）">🗂 资产列表</button></div>' +
@@ -333,6 +333,35 @@ waitUI(function () {
       /* v154 老板 12-23：z-index 400 会被导演台面板（sd-sub-wrap 999）压住，抬到 1250；仍低于全屏层 1300 */
       panel.style.cssText = 'position:fixed;z-index:1250;width:min(78vw,300px);max-height:60vh;overflow-y:auto;background:rgba(24,26,32,0.98);border:1px solid #3a3a3d;border-radius:12px;padding:10px 12px;color:#e6eef9;display:flex;flex-direction:column;gap:6px;box-shadow:0 6px 24px rgba(0,0,0,.6)';
       panel.id = 'sdTagDescPanel';
+      /* v156 需求6：顶部改偶名行 —— 全工程查重，重名拒绝 */
+      const nameRow = document.createElement('div');
+      nameRow.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:2px';
+      const nameInp = document.createElement('input');
+      nameInp.className = 'img-tag-in';
+      nameInp.style.cssText = 'flex:1;background:rgba(255,255,255,0.07);border:1px solid #3a3a3d;border-radius:8px;color:#e6eef9;font-size:12px;padding:6px 8px;width:0;box-sizing:border-box';
+      nameInp.placeholder = '人偶名称（全工程不可重名）';
+      nameInp.value = puppet.name || '';
+      const nameOk = document.createElement('button');
+      nameOk.textContent = '改名';
+      nameOk.style.cssText = 'background:rgba(124,108,240,0.35);color:#e6eef9;border:1px solid #7c6cf0;border-radius:8px;font-size:12px;padding:6px 10px;white-space:nowrap';
+      nameOk.addEventListener('click', function () {
+        const d = window.__director;
+        const nv = (nameInp.value || '').trim();
+        if (!nv) { showMsg('名字不能为空'); return; }
+        if (nv === puppet.name) { showMsg('名字没变'); return; }
+        const dup = (d.puppets || []).filter(function (p) { return p !== puppet && p.name === nv; })[0];
+        if (dup) { showMsg('重名：已有「' + nv + '」（' + (dup.cardId ? '绑定卡' : '未绑卡') + '），换一个'); return; }
+        const old = puppet.name;
+        puppet.name = nv;
+        puppet.entity.name = nv;
+        console.log('[tagbind] rename via desc panel ' + old + ' -> ' + nv);
+        document.dispatchEvent(new CustomEvent('director-state', { detail: { what: 'puppet', info: d.info() } }));
+        showMsg('已改名「' + old + '」→「' + nv + '」');
+        if (window.__renderPuppetList) window.__renderPuppetList();
+      });
+      nameRow.appendChild(nameInp);
+      nameRow.appendChild(nameOk);
+      panel.appendChild(nameRow);
       const mk = (label, group, field) => {
         var ttl = document.createElement('div'); ttl.textContent = label + '（' + card.name + '）'; ttl.style.cssText = 'font-size:11px;color:#8fa3bd'; panel.appendChild(ttl);
         const sel = document.createElement('select');
@@ -353,9 +382,27 @@ waitUI(function () {
         sel.addEventListener('change', function () { inp.value = sel.value; writeDesc(card, (function (o2) { o2[field] = sel.value; return o2; })({})); });
         inp.addEventListener('input', function () { writeDesc(card, (function (o2) { o2[field] = inp.value; return o2; })({})); });
       };
-      mk('全局描述', (window.CC && window.CC.GROUP_GLOBAL) || '全局描述', 'global_desc');
+      mk('系统控制参数', (window.CC && window.CC.GROUP_GLOBAL) || '全局描述', 'global_desc');
       mk('提示词扩写', (window.CC && window.CC.GROUP_PROMPT) || '提示词扩写', 'prompt_extend');
       document.body.appendChild(panel);
+      /* v156 需求4：聚焦/键盘弹出时按可见视口重定位（采纳 img-ui placeDesc 方案），
+       * 否则输入法盖住输入框；不能只在打开时算一次。 */
+      function placeSdDesc() {
+        if (!panel.isConnected) return;
+        const vv = window.visualViewport;
+        const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+        const w = panel.offsetWidth || 280, h = panel.offsetHeight || 240;
+        panel.style.left = Math.max(8, Math.min(rect.left + rect.width / 2 - w / 2, window.innerWidth - w - 8)) + 'px';
+        /* 面板放按钮上方；上方放不下（或会被键盘盖住）改放下方，最后夹屏 */
+        let top = rect.top - h - 10;
+        if (top < 8 || top + h > bottom - 8) top = Math.min(rect.bottom + 10, bottom - h - 8);
+        panel.style.top = Math.max(8, Math.min(top, window.innerHeight - h - 8)) + 'px';
+      }
+      panel.addEventListener('focusin', function () { setTimeout(placeSdDesc, 80); setTimeout(placeSdDesc, 300); });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', placeSdDesc);
+        window.visualViewport.addEventListener('scroll', placeSdDesc);
+      }
       /* v118 老板 08:04：点面板外空旷区域自动关闭（面板内点击不关） */
       setTimeout(function () {
         document.addEventListener('pointerdown', panel.__sdOutside = function (ev) {
@@ -366,23 +413,25 @@ waitUI(function () {
       }, 0);
       const r = puppet.entity && puppet.entity._el ? null : null; /* 位置锚定用按钮矩形 */
       const btn = document.querySelector('.sd-dir-desc');
-      const rect = btn ? btn.getBoundingClientRect() : { left: window.innerWidth / 2, width: 0, top: window.innerHeight / 2 };
-      requestAnimationFrame(function () {
-        const w = panel.offsetWidth || 280, h = panel.offsetHeight || 240;
-        const pad = 8;
-        panel.style.left = Math.max(pad, Math.min(rect.left + rect.width / 2 - w / 2, window.innerWidth - w - pad)) + 'px';
-        /* v154：按钮上方放得下就放上方，放不下改放下方，最后再夹一遍，避免出屏 */
-        let top = rect.top - h - 10;
-        if (top < pad) top = Math.min(rect.bottom + 10, window.innerHeight - h - pad);
-        panel.style.top = Math.max(pad, Math.min(top, window.innerHeight - h - pad)) + 'px';
-      });
+      const rect = btn ? btn.getBoundingClientRect() : { left: window.innerWidth / 2, width: 0, top: window.innerHeight / 2, bottom: window.innerHeight / 2 };
+      requestAnimationFrame(function () { placeSdDesc(); });
     }
 
-    // 选角色卡（TC-603）：点卡 → 回调（人偶落地 + 改名在调用方）
+    // 选角色卡（TC-603）：点卡 → 回调（人偶落地 + 改名在调用方）；v156 需求2：首项「不绑定角色」
     function openCardPickDock(onPick) {
       const cards = __sceneCards.cards();
       if (!cards.length) { showMsg('当前卡组没有角色卡'); return; }
       const sheet = makeSheet('选择角色（人偶名将使用卡名）');
+      // v156 老板 21:22：不绑卡也参与遮罩导出，常放道具；首项直摆，命名交给引擎按类型自动去重
+      const freeIt = document.createElement('div');
+      freeIt.className = 'cg-item';
+      freeIt.innerHTML = '<div class="cg-ico">🧩</div>';
+      const freeMain = document.createElement('div');
+      freeMain.className = 'cg-main';
+      freeMain.innerHTML = '<div class="cg-name">不绑定角色（摆放道具/自由人偶）</div>';
+      freeIt.appendChild(freeMain);
+      freeIt.addEventListener('click', function () { sheet.closeMe(); onPick(null); });
+      sheet.body.appendChild(freeIt);
       cards.forEach(function (c) {
         const it = document.createElement('div');
         it.className = 'cg-item';
@@ -394,6 +443,60 @@ waitUI(function () {
         it.addEventListener('click', function () { sheet.closeMe(); onPick(c); });
         sheet.body.appendChild(it);
       });
+    }
+
+    /* ===== v156 需求3：缩放 XYZ 面板 =====
+     * 点「变换」组缩放按钮时弹交互面板：三轴手填缩放值，逐轴应用；原缩放 gizmo 手势保留。 */
+    window.__sdToggleScaleSheet = function () {
+      const old = document.getElementById('sdScaleSheet');
+      if (old) { old.remove(); return; }
+      const d = window.__director;
+      const ent = d && d.selectedEntity ? (d.selectedEntity() || {}).entity : null;
+      if (!ent || !ent.getLocalScale) { showMsg('先选中一个对象'); return; }
+      const cur = ent.getLocalScale();
+      const sheet = makeSheet('精确缩放（X / Y / Z）');
+      sheet.mask.id = 'sdScaleSheet';
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:8px;align-items:center';
+      const ins = {};
+      ['X', 'Y', 'Z'].forEach(function (ax) {
+        const lab = document.createElement('span');
+        lab.textContent = ax;
+        lab.style.cssText = 'font-size:13px;color:#8fa3bd;width:14px;text-align:center';
+        row.appendChild(lab);
+        const inp = document.createElement('input');
+        inp.type = 'number';
+        inp.step = 'any';
+        inp.value = String(Math.round((cur[ax.toLowerCase()] || 1) * 1000) / 1000);
+        inp.style.cssText = 'flex:1;background:rgba(255,255,255,0.07);border:1px solid #3a3a3d;border-radius:8px;color:#e6eef9;font-size:14px;padding:8px;width:0';
+        row.appendChild(inp);
+        ins[ax] = inp;
+      });
+      sheet.body.appendChild(row);
+      const ok = document.createElement('button');
+      ok.textContent = '应用缩放';
+      ok.style.cssText = 'margin-top:10px;width:100%;background:#7c6cf0;color:#fff;border:0;border-radius:10px;font-size:14px;padding:10px';
+      ok.addEventListener('click', function () {
+        const nx = parseFloat(ins.X.value), ny = parseFloat(ins.Y.value), nz = parseFloat(ins.Z.value);
+        if (!isFinite(nx) || !isFinite(ny) || !isFinite(nz) || nx <= 0 || ny <= 0 || nz <= 0) { showMsg('缩放值必须是正数'); return; }
+        try {
+          ent.setLocalScale(nx, ny, nz);
+          d.scene.forceRender = true;
+          sheet.closeMe();
+          showMsg('已应用缩放（' + nx + ', ' + ny + ', ' + nz + '）');
+        } catch (eS) { showMsg('应用失败：' + eS); }
+      });
+      sheet.body.appendChild(ok);
+      /* 统一缩放快捷键：填一个值应用到三轴 */
+      const uni = document.createElement('button');
+      uni.textContent = '三轴统一（用 X 的值）';
+      uni.style.cssText = 'margin-top:6px;width:100%;background:rgba(255,255,255,0.07);color:#e6eef9;border:1px solid #3a3a3d;border-radius:10px;font-size:13px;padding:8px';
+      uni.addEventListener('click', function () {
+        const u = parseFloat(ins.X.value);
+        if (!isFinite(u) || u <= 0) { showMsg('X 值必须是正数'); return; }
+        ins.Y.value = ins.Z.value = ins.X.value;
+      });
+      sheet.body.appendChild(uni);
     }
 
     // 最新一只人偶按卡名去重改名；同名 → _N 下标（老板定稿：不用不知名后缀）
@@ -507,6 +610,13 @@ waitUI(function () {
         } else {
           openCardPickDock(function (card) {
             const r = d.addPuppet();
+            if (!card) {
+              /* v156 需求2：不绑卡 —— 人偶按类型自动命名（引擎已做，方块1/女人1…），不进 pendingBinds */
+              console.log('[tagbind] addPuppet r=' + r + ' no-card (free)');
+              if (r === 'loading') { showMsg('模型资源加载中…（加载完自动摆放）'); return; }
+              showMsg('摆放中…（不绑定角色，名称按类型自动去重）');
+              return;
+            }
             console.log('[tagbind] addPuppet r=' + r + ' card=' + card.id);
             /* v108：引擎 edit.add 走命令队列（异步），addPuppet 返回时新人偶还没 spawn——
              * 快路径同步改名绑到的是上一只（老板 13:38 日志实锤）。统一改为 pendingBinds 队列 + puppet 事件消费 */
@@ -597,7 +707,11 @@ waitUI(function () {
       const d = window.__director;
       if (!d) return;
       const r = d.switchCharacter(charSel.value);
-      showMsg(r === 'loading' ? '角色加载中…' : '已切换角色');
+      // v156 需求1：切换模型类型 ≠ 页面刷新对象——它改的是「下次摆放的类型」；
+      // 防回弹：记录用户手选值，director-state 回显时不被选中人偶的类型拽回去
+      charSel.__sdUserPick = Date.now();
+      const nm = charSel.options[charSel.selectedIndex] ? charSel.options[charSel.selectedIndex].textContent : '';
+      showMsg(r === 'loading' ? '「' + nm + '」加载中…（加载完摆放的就是它）' : '摆放类型已切换为「' + nm + '」');
     });
 
     tintSel.addEventListener('change', () => {
@@ -649,10 +763,49 @@ waitUI(function () {
           panel.__sdPendingBinds.unshift(card);
         }
       }
+      /* v156 需求2：不绑卡人偶按类型自动去重命名（方块1/女人1…，删后重摆不跳号）。
+       * 引擎默认名 = 类型名+递增id（会跳号），这里对「刚 spawn 的无卡人偶」重算最小可用序号。 */
+      if (ev.detail && ev.detail.what === 'puppet' && window.__director && !panel.__sdRenaming) {
+        const dd = window.__director;
+        const maxId2 = dd.puppets.reduce(function (m, p) { return Math.max(m, p.id); }, -1);
+        const pup2 = dd.puppets.filter(function (p) { return p.id === maxId2 && !p.cardId; })[0];
+        if (pup2) {
+          const ch = (dd.listCharacters ? dd.listCharacters() : []).filter(function (c) { return c.id === pup2.charId; })[0];
+          const base2 = (ch && ch.name) || '人偶';
+          const mDefault = new RegExp('^' + base2.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\d+)$');
+          if (mDefault.test(pup2.name || '')) {
+            const taken2 = {};
+            dd.puppets.forEach(function (p) {
+              if (p === pup2) return;
+              const n3 = p.name || '';
+              const m3 = n3.match(/^(.*)_(\d+)$/);
+              if (m3 && m3[1] === base2) taken2[+m3[2]] = true;
+              else if (n3 === base2) taken2[0] = true;
+              else if (mDefault.test(n3)) taken2[+n3.match(mDefault)[1]] = true;
+            });
+            let ix2 = 1;
+            while (taken2[ix2]) ix2++;
+            const fname2 = base2 + ix2;
+            if (fname2 !== pup2.name) {
+              console.log('[tagbind] free rename ' + pup2.name + ' -> ' + fname2);
+              panel.__sdRenaming = true;
+              pup2.name = fname2;
+              pup2.entity.name = fname2;
+              panel.__sdRenaming = false;
+            }
+          }
+        }
+      }
       fillChars();
       if (info.loaded) fillClips();
       if (typeof info.clip === 'number' && info.clip >= 0) sel.value = String(info.clip);
-      if (info.selectedCharId) charSel.value = info.selectedCharId;
+      // v156 需求1：回显不拽回——选中人偶类型 ≠ 当前摆放类型时，下拉保持摆放类型；
+      // 且用户 3 秒内手选过就完全不覆盖（真机上事件一来下拉回弹的老板实锤）
+      if (info.selectedCharId) {
+        const ccid = d.currentCharId || null;
+        const userPicked = charSel.__sdUserPick && (Date.now() - charSel.__sdUserPick < 3000);
+        if (!userPicked) charSel.value = (ccid && info.selectedCharId !== ccid) ? ccid : info.selectedCharId;
+      }
       if (info.selectedTint) tintSel.value = info.selectedTint;
       setActive('move', info.mode === 'place-puppet');
       // v11 底栏导演台动作按钮的 armed 高亮同步（选择/游标）
@@ -660,9 +813,10 @@ waitUI(function () {
         x.classList.toggle('sd-active', info.mode === 'place-cursor');
       });
       if (info.hasPuppet && info.selectedName) {
-        infoEl.textContent = `${info.selectedName} · ${info.clipLabel || '无动作'} ${info.playing ? '▶' : '⏸'}`;
+        infoEl.textContent = `${info.selectedName} · ${info.clipLabel || '无动作'} ${info.playing ? '▶' : '⏸'} · 摆放类型：${(charSel.options[charSel.selectedIndex] || {}).textContent || '?'}`;
       } else {
-        infoEl.textContent = '选角色 → 摆放人偶';
+        const nm2 = (charSel.options[charSel.selectedIndex] || {}).textContent || '?';
+        infoEl.textContent = '选角色 → 摆放人偶 · 摆放类型：' + nm2;
       }
     });
   }
@@ -1351,6 +1505,12 @@ waitUI(function () {
       e.stopPropagation();
       const d = window.__director; const id = curId();
       if (!d || !id) { showMsg("先选一个机位"); return; }
+      /* v156 需求7：机位名称不可重名（导出按名称输出，重名会目录冲突） */
+      const nv = (editInput ? editInput.value : "").trim();
+      if (nv) {
+        const dup = (d.shots || []).filter(function (s2) { return s2.id !== id && (s2.name || "").trim() === nv; })[0];
+        if (dup) { showMsg("重名：已有机位「" + nv + "」，换一个名字"); return; }
+      }
       const r = d.renameShot(id, editInput ? editInput.value : "");
       if (editRow) editRow.hidden = true;
       fill();
@@ -1676,6 +1836,11 @@ waitUI(function () {
       gx.ids.forEach(id => adopt(id, xwrap));
       document.body.appendChild(xwrap);
       allPanels.set('xform', xwrap);
+      // v156 需求3：点缩放按钮同时弹 XYZ 面板（捕获阶段，不拦截原生工具激活；再点面板关闭）
+      xwrap.addEventListener('click', function (e) {
+        const sb = e.target.closest && e.target.closest('#bottom-toolbar-scale');
+        if (sb && window.__sdToggleScaleSheet) window.__sdToggleScaleSheet();
+      }, true);
       const dwrap2 = makeShell(DIR_PANEL_HTML, 'sd-sub-wrap sd-dir-panel');
       document.body.appendChild(dwrap2);
       allPanels.set(DIR_NAME, dwrap2);

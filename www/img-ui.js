@@ -1903,7 +1903,7 @@
         panel.id = 'imgTagDescPanel';
         var tm = S.tagMode;
 
-        panel.appendChild(el('div', 'img-tag-desc-title', '全局描述（' + card.name + '）'));
+        panel.appendChild(el('div', 'img-tag-desc-title', '系统控制参数（' + card.name + '）'));
         var origSel = el('select', 'img-tagbar-select');
         var o0 = el('option'); o0.value = ''; o0.textContent = '（不填）';
         origSel.appendChild(o0);
@@ -1945,16 +1945,14 @@
             dlog('tag: desc viewport bottom=' + Math.round(bottom) + ' panel=' + Math.round(panel.getBoundingClientRect().bottom));
         }
         panel.addEventListener('focusin', function () { setTimeout(placeDesc, 80); setTimeout(placeDesc, 300); });
-        if (window.visualViewport) window.visualViewport.addEventListener('resize', placeDesc, { once: true });
+        /* v156 老板 21:22：once:true 只响应第一次键盘弹出，二次聚焦不再避让——改成常驻监听，面板关时自动失效 */
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', placeDesc);
+            window.visualViewport.addEventListener('scroll', placeDesc);
+        }
         /* v53h：描述面板定位在按钮上方水平居中（placePanel 左弹出在屏左会出屏） */
         var r = anchorBtn.getBoundingClientRect();
-        requestAnimationFrame(function () {
-            var w = panel.offsetWidth || 280;
-            var left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8));
-            var top = Math.max(8, r.top - panel.offsetHeight - 10);
-            panel.style.left = left + 'px';
-            panel.style.top = top + 'px';
-        });
+        requestAnimationFrame(function () { placeDesc(); });
     }
 
     function syncDescInputs(card) {

@@ -1,0 +1,80 @@
+/* v156 回归：老板 12-25 21:22 七条反馈（静态断言，锁住关键实现点）
+ * 1. 模型类型切换防回弹 + 摆放类型提示（dock charSel）
+ * 2. 摆放首项「不绑定角色」；导出侧无卡人偶不过滤（参与遮罩导出）
+ * 3. 缩放按钮弹 XYZ 面板（xwrap 捕获监听 + toggleScaleSheet）
+ * 4. 描述面板 focusin/visualViewport 常驻避让（dock + img-ui 不再 once）
+ * 5. 界面文本「全局描述」→「系统控制参数」（数据键 GROUP_GLOBAL 不动）
+ * 6. 描述面板顶部改人偶名行（全工程查重）
+ * 7. 机位按名称输出：导出目录 safeName + marks[].name；机位改名查重
+ */
+'use strict';
+const path = require('path');
+const fs = require('fs');
+const root = path.join(__dirname, '..');
+const read = (f) => fs.readFileSync(path.join(root, 'www', f), 'utf8');
+const html = fs.readFileSync(path.join(root, 'www', 'index.html'), 'utf8');
+
+let pass = 0, fail = 0;
+function ok(name, cond, extra) {
+    if (cond) { pass++; console.log('  ✓ ' + name); }
+    else { fail++; console.log('  ✗ ' + name + '  ' + JSON.stringify(extra || '')); }
+}
+const dock = read('dock.js');
+const imgui = read('img-ui.js');
+const pui = read('projects-ui.js');
+
+console.log('[1] 模型类型切换（dock）');
+ok('切换后提示摆放类型', /摆放类型已切换为「/.test(dock));
+ok('加载中也提示类型名', /加载完摆放的就是它/.test(dock));
+ok('回显防拽回：用户手选 3 秒内不覆盖', /__sdUserPick && \(Date\.now\(\) - charSel\.__sdUserPick < 3000\)/.test(dock));
+ok('回显优先摆放类型', /ccid && info\.selectedCharId !== ccid\) \? ccid : info\.selectedCharId/.test(dock));
+ok('信息行含摆放类型', /摆放类型：/.test(dock));
+
+console.log('[2] 不绑定角色（dock + projects-ui）');
+ok('选卡首项「不绑定角色」', /不绑定角色（摆放道具\/自由人偶）/.test(dock));
+ok('首项回调 onPick(null)', /freeIt\.addEventListener\('click', function \(\) \{ sheet\.closeMe\(\); onPick\(null\); \}\)/.test(dock));
+ok('无卡分支不进 pendingBinds', /no-card \(free\)/.test(dock));
+ok('无卡人偶按类型自动去重命名', /free rename/.test(dock));
+ok('导出不过滤无卡人偶', /var puppets = \(d\.puppets \|\| \[\]\)\.slice\(\);/.test(pui));
+ok('导出日志标注含未绑卡', /含未绑卡/.test(pui));
+
+console.log('[3] 缩放 XYZ 面板');
+ok('捕获监听挂 bottom-toolbar-scale', /e\.target\.closest\('#bottom-toolbar-scale'\)/.test(dock));
+ok('三轴输入 + 应用', /应用缩放/.test(dock));
+ok('三轴统一按钮', /三轴统一（用 X 的值）/.test(dock));
+ok('非法值拒绝（非正数）', /缩放值必须是正数/.test(dock));
+ok('直接 setLocalScale', /ent\.setLocalScale\(nx, ny, nz\)/.test(dock));
+
+console.log('[4] 描述面板避让输入法');
+ok('dock：focusin 重定位', /panel\.addEventListener\('focusin', function \(\) \{ setTimeout\(placeSdDesc, 80\); setTimeout\(placeSdDesc, 300\); \}\);/.test(dock));
+ok('dock：visualViewport 常驻监听', /visualViewport\.addEventListener\('resize', placeSdDesc\)/.test(dock) && !/placeSdDesc, \{ once/.test(dock));
+ok('img-ui：resize 不再 once', /visualViewport\.addEventListener\('resize', placeDesc\)/.test(imgui) && !/placeDesc, \{ once: true \}/.test(imgui));
+ok('img-ui：scroll 也监听', /visualViewport\.addEventListener\('scroll', placeDesc\)/.test(imgui));
+
+console.log('[5] 文本替换（界面显示，数据键不动）');
+ok('dock 面板标题改系统控制参数', /mk\('系统控制参数', \(window\.CC && window\.CC\.GROUP_GLOBAL\) \|\| '全局描述', 'global_desc'\)/.test(dock));
+ok('img-ui 面板标题改系统控制参数', /'系统控制参数（' \+ card\.name/.test(imgui));
+ok('数据键 GROUP_GLOBAL 保持不变', /GROUP_GLOBAL = '全局描述';/.test(read('charcards.js')));
+ok('「提示词扩写」不动', /GROUP_PROMPT = '提示词扩写';/.test(read('charcards.js')));
+
+console.log('[6] 人偶改名行（dock 描述面板顶部）');
+ok('改名行输入框存在', /人偶名称（全工程不可重名）/.test(dock));
+ok('重名拒绝', /重名：已有「/.test(dock));
+ok('改名同步 entity.name + 事件 + 列表', /puppet\.entity\.name = nv;/.test(dock) && /__renderPuppetList\(\) window/.test(dock) === false && /window\.__renderPuppetList\) window\.__renderPuppetList\(\);/.test(dock));
+
+console.log('[7] 机位按名称输出');
+ok('机位改名入口查重', /已有机位「/.test(dock));
+ok('导出目录用机位名 safe 化', /var shotDir = sceneSafeName\(shot\.name \|\| \('机位' \+ shot\.id\)\)/.test(pui));
+ok('重名机位目录加 id 兜底', /shotDir = shotDir \+ '_' \+ shot\.id;/.test(pui));
+ok('base 路径走 shotDir', /'base\/' \+ shotDir \+ '\/0\/base\.png'/.test(pui));
+ok('masks 路径走 shotDir', /'masks\/' \+ shotDir \+ '\/0\/' \+ targetName \+ '\.png'/.test(pui));
+ok('marks 节点带 name（旧 PC 按 seg 兼容）', /seg: shot\.id, type: 'scene', name: shot\.name/.test(pui));
+ok('数字路径残留清零', !/base\/' \+ shot\.id|masks\/' \+ shot\.id/.test(pui));
+
+console.log('[bump] 缓存键');
+ok('APP_VER v156', /window\.__APP_VER \|\| 'v156'/.test(html));
+ok('dock/projects-ui/img-ui 缓存键 v156', ['./dock.js?v=156', './projects-ui.js?v=156', './img-ui.js?v=156'].every((k) => html.includes(k)));
+ok('v156 未漏 v155 文本', !/全局描述\/提示词扩写（随 Marks 导出）/.test(dock));
+
+console.log('\nV156 ' + (fail === 0 ? 'PASS' : 'FAIL') + ' pass=' + pass + ' fail=' + fail);
+process.exit(fail === 0 ? 0 : 1);

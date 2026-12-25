@@ -1322,8 +1322,9 @@
         SLOG('取场景快照…');
         var snap = snapshotNow();
         if (!snap) { toast('场景状态未就绪'); return { ok: false }; }
-        var puppets = (d.puppets || []).filter(function (p) { return p.cardId; });
-        SLOG('绑定人偶 ' + puppets.length + ' 只，镜头 ' + ((d.shots || []).length) + ' 个');
+        /* v156 需求2：无卡人偶也参与遮罩导出（不绑卡只是无角色图/描述，遮罩照出） */
+        var puppets = (d.puppets || []).slice();
+        SLOG('绑定人偶 ' + puppets.length + ' 只（含未绑卡）' + '，镜头 ' + ((d.shots || []).length) + ' 个');
         /* v104：无机位 → 用当前相机视角做临时机位（老板裁定：机位号 = 已有数+1，导出后移除） */
         var freeShotId = null;
         var exportShots = (d.shots || []).slice();
@@ -1394,12 +1395,17 @@
         /* 逐 shot 渲染：每个 shot 一组遮罩（老板裁定 1） */
         for (var si = 0; si < exportShots.length; si++) {
             var shot = exportShots[si];
+            /* v156 需求7：目录名按机位名输出（safe 化 + 重名整序号兜底）；marks 节点带 name，旧 PC 按 seg 兼容 */
+            var shotDir = sceneSafeName(shot.name || ('机位' + shot.id)) || ('机位' + shot.id);
+            if (exportShots.filter(function (s2) { return s2 !== shot && (sceneSafeName(s2.name || ('机位' + s2.id)) === shotDir); }).length) {
+                shotDir = shotDir + '_' + shot.id;
+            }
             /* v110：base 渲染图——该机位全景（不隐藏任何人偶/道具），给人物替换当底图 */
             try {
                 SLOG('渲染 base shot=' + shot.id + '…');
                 var rb = await d.renderShot(shot.id);
                 if (rb && rb.ok && rb.dataUrl) {
-                    var bp = 'base/' + shot.id + '/0/base.png';
+                    var bp = 'base/' + shotDir + '/0/base.png';
                     var bRaw = dataUrlToU8(rb.dataUrl);
                     if (bRaw) pngByPath[bp] = bRaw;
                     SLOG('base 图完成 ' + bp + ' (' + rb.width + 'x' + rb.height + ')');
@@ -1436,7 +1442,7 @@
                             SLOG('遮罩编码 shot=' + shot.id + ' 人偶=' + targetName + ' (' + rs.width + 'x' + rs.height + ')…');
                             var png = await maskPngFromDataUrl(rs.dataUrl);
                             if (!png) console.error('[scene-export] 极性编码失败 shot=' + shot.id + ' puppet=' + targetName);
-                            var path = 'masks/' + shot.id + '/0/' + targetName + '.png';
+                            var path = 'masks/' + shotDir + '/0/' + targetName + '.png';
                             pngByPath[path] = png;
                             var card = cardById[target.cardId] || {};
                             var cEntry = { name: targetName, mask: path, cardId: target.cardId };
@@ -1470,7 +1476,7 @@
                                     var _sm = JSON.parse(localStorage.getItem('moyutai-scene-shots-' + currentProject) || '{}') || {};
                                     _shotScene = _sm[String(shot.id)] || null;
                                 } catch (eSm) { }
-                                var _mObj = { seg: shot.id, type: 'scene' };
+                                var _mObj = { seg: shot.id, type: 'scene', name: shot.name || ('机位' + shot.id) };
                                 if (_shotScene) _mObj.scene = _shotScene;
                                 marksArr.push(_mObj);
                             }
