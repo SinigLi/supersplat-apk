@@ -57,10 +57,15 @@ ok('img-ui 面板标题改系统控制参数', /'系统控制参数（' \+ card\
 ok('数据键 GROUP_GLOBAL 保持不变', /GROUP_GLOBAL = '全局描述';/.test(read('charcards.js')));
 ok('「提示词扩写」不动', /GROUP_PROMPT = '提示词扩写';/.test(read('charcards.js')));
 
-console.log('[6] 人偶改名行（dock 描述面板顶部）');
-ok('改名行输入框存在', /人偶名称（全工程不可重名）/.test(dock));
+console.log('[6] 人偶改名行（dock 描述面板顶部）—— 修订：绑卡锁名，未绑卡才可改');
+ok('绑卡人偶锁名提示（不可改）', /名称跟随角色卡（同名 _N 去重），不可改/.test(dock));
+ok('未绑卡才渲染改名输入（lock 提示在 nameInp 之前）', dock.indexOf('已绑定「') >= 0 && dock.indexOf('已绑定「') < dock.indexOf('const nameInp'));
+ok('改名行输入框存在（未绑卡分支）', /人偶名称（全工程不可重名）/.test(dock));
 ok('重名拒绝', /重名：已有「/.test(dock));
-ok('改名同步 entity.name + 事件 + 列表', /puppet\.entity\.name = nv;/.test(dock) && /__renderPuppetList\(\) window/.test(dock) === false && /window\.__renderPuppetList\) window\.__renderPuppetList\(\);/.test(dock));
+ok('desc 入口放宽到未绑卡', /先点选一只人偶/.test(dock) && !/先点选一只已打标的人偶/.test(dock));
+ok('未绑卡面板无词库区（mk guard）', /const mk = \(label, group, field\) => \{[\s\S]{0,80}if \(!card\) return;/.test(dock));
+ok('改名同步 entity.name + 事件 + 列表', /puppet\.entity\.name = nv;/.test(dock) && /window\.__renderPuppetList\) window\.__renderPuppetList\(\);/.test(dock));
+ok('解绑文案不再提不参与遮罩导出', !/解绑（不参与遮罩导出）/.test(dock) && /解绑（不再绑定角色卡）/.test(dock));
 
 console.log('[7] 机位按名称输出');
 ok('机位改名入口查重', /已有机位「/.test(dock));
@@ -69,6 +74,8 @@ ok('重名机位目录加 id 兜底', /shotDir = shotDir \+ '_' \+ shot\.id;/.te
 ok('base 路径走 shotDir', /'base\/' \+ shotDir \+ '\/0\/base\.png'/.test(pui));
 ok('masks 路径走 shotDir', /'masks\/' \+ shotDir \+ '\/0\/' \+ targetName \+ '\.png'/.test(pui));
 ok('marks 节点带 name（旧 PC 按 seg 兼容）', /seg: shot\.id, type: 'scene', name: shot\.name/.test(pui));
+ok('cEntry 带 type（人偶类型标记）', /cEntry = \{ name: targetName, mask: path, cardId: target\.cardId \|\| undefined, type: /.test(pui));
+ok('type 用引擎 listCharacters 中文名', /d\.listCharacters \? d\.listCharacters\(\) : \[\]\)\.filter\(function \(c\) \{ return c\.id === target\.charId; \}\)/.test(pui));
 ok('数字路径残留清零', !/base\/' \+ shot\.id|masks\/' \+ shot\.id/.test(pui));
 
 console.log('[bump] 缓存键');

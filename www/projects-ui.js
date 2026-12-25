@@ -1445,7 +1445,9 @@
                             var path = 'masks/' + shotDir + '/0/' + targetName + '.png';
                             pngByPath[path] = png;
                             var card = cardById[target.cardId] || {};
-                            var cEntry = { name: targetName, mask: path, cardId: target.cardId };
+                            /* v156 修订（老板 21:44）：人偶类型标记（charId 的人类名，女人/男人/柴犬/西装猫/方块）；PC 端用来识别末绑卡人偶的模型类型 */
+                            var charMeta = (d.listCharacters ? d.listCharacters() : []).filter(function (c) { return c.id === target.charId; })[0];
+                            var cEntry = { name: targetName, mask: path, cardId: target.cardId || undefined, type: (charMeta && charMeta.name) || target.charId || '未知' };
                             /* v112：角色图直接在 card 变量在手处解码入包（zip 段二次取数链路不可靠，老板 19:27 包实锤） */
                             var ciLog = [targetName];
                             if (card.img) {

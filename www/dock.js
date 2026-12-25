@@ -333,9 +333,15 @@ waitUI(function () {
       /* v154 老板 12-23：z-index 400 会被导演台面板（sd-sub-wrap 999）压住，抬到 1250；仍低于全屏层 1300 */
       panel.style.cssText = 'position:fixed;z-index:1250;width:min(78vw,300px);max-height:60vh;overflow-y:auto;background:rgba(24,26,32,0.98);border:1px solid #3a3a3d;border-radius:12px;padding:10px 12px;color:#e6eef9;display:flex;flex-direction:column;gap:6px;box-shadow:0 6px 24px rgba(0,0,0,.6)';
       panel.id = 'sdTagDescPanel';
-      /* v156 需求6：顶部改偶名行 —— 全工程查重，重名拒绝 */
+      /* v156 需求6（老板 21:44 修订）：绑卡人偶锁死卡名（_N 去重），不提供改名；未绑卡才能改名（全工程查重） */
       const nameRow = document.createElement('div');
       nameRow.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:2px';
+      if (puppet.cardId) {
+        const lockEl = document.createElement('div');
+        lockEl.textContent = '已绑定「' + (card.name || puppet.name) + '」· 名称跟随角色卡（同名 _N 去重），不可改';
+        lockEl.style.cssText = 'font-size:11px;color:#8fa3bd;flex:1';
+        nameRow.appendChild(lockEl);
+      } else {
       const nameInp = document.createElement('input');
       nameInp.className = 'img-tag-in';
       nameInp.style.cssText = 'flex:1;background:rgba(255,255,255,0.07);border:1px solid #3a3a3d;border-radius:8px;color:#e6eef9;font-size:12px;padding:6px 8px;width:0;box-sizing:border-box';
@@ -361,8 +367,10 @@ waitUI(function () {
       });
       nameRow.appendChild(nameInp);
       nameRow.appendChild(nameOk);
+      }
       panel.appendChild(nameRow);
       const mk = (label, group, field) => {
+        if (!card) return; /* 未绑卡：面板只有改名行，无词库区 */
         var ttl = document.createElement('div'); ttl.textContent = label + '（' + card.name + '）'; ttl.style.cssText = 'font-size:11px;color:#8fa3bd'; panel.appendChild(ttl);
         const sel = document.createElement('select');
         sel.className = 'img-tagbar-select'; sel.style.cssText = 'background:rgba(255,255,255,0.07);border:1px solid #3a3a3d;border-radius:8px;color:#e6eef9;font-size:12px;padding:4px 6px;max-width:100%;box-sizing:border-box';
@@ -556,7 +564,7 @@ waitUI(function () {
       ub.innerHTML = '<div class="cg-ico">🚫</div>';
       const um = document.createElement('div');
       um.className = 'cg-main';
-      um.innerHTML = '<div class="cg-name">解绑（不参与遮罩导出）</div>';
+      um.innerHTML = '<div class="cg-name">解绑（不再绑定角色卡）</div>';
       ub.appendChild(um);
       ub.addEventListener('click', function () {
         delete pup.cardId;
@@ -638,9 +646,10 @@ waitUI(function () {
         } else {
           const selMeta = (d.listPuppets ? d.listPuppets() : []).filter(function (p) { return p.selected; })[0];
           const sel = selMeta ? (d.puppets || []).filter(function (p) { return p.id === selMeta.id; })[0] : null;
-          if (!sel || !sel.cardId) { showMsg('先点选一只已打标的人偶'); return; }
-          const card = __sceneCards.cardById(sel.cardId);
-          if (!card) { showMsg('人偶绑定的卡不在当前卡组'); return; }
+          if (!sel) { showMsg('先点选一只人偶'); return; }
+          /* v156 修订6：未绑卡人偶也开描述面板（改偶名）；绑卡才带词库区 */
+          const card = sel.cardId ? __sceneCards.cardById(sel.cardId) : null;
+          if (sel.cardId && !card) { showMsg('人偶绑定的卡不在当前卡组'); return; }
           toggleDescDock(sel, card);
         }
       } else if (act === 'tagchar') {
