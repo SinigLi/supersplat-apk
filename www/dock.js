@@ -370,45 +370,90 @@ waitUI(function () {
       }
       panel.appendChild(nameRow);
       const mk = (label, group, field) => {
-        if (!card) return; /* 未绑卡：面板只有改名行，无词库区 */
-        var ttl = document.createElement('div'); ttl.textContent = label + '（' + card.name + '）'; ttl.style.cssText = 'font-size:11px;color:#8fa3bd'; panel.appendChild(ttl);
-        const sel = document.createElement('select');
-        sel.className = 'img-tagbar-select'; sel.style.cssText = 'background:rgba(255,255,255,0.07);border:1px solid #3a3a3d;border-radius:8px;color:#e6eef9;font-size:12px;padding:4px 6px;max-width:100%;box-sizing:border-box';
-        const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '（不填）';
-        sel.appendChild(o0);
-        let words = [];
-        try { var __f = (window.CCG && window.CCG.get(__sceneCards.ref())) || null; words = (window.CC && __f) ? (window.CC.wordsOf(__f, group) || []) : []; } catch (eW) { }
-        words.forEach(function (w2) { const o = document.createElement('option'); o.value = w2; o.textContent = w2; sel.appendChild(o); });
-        const cur = readDesc(card);
-        sel.value = cur[field] || '';
-        panel.appendChild(sel);
+        /* v156b：未绑卡也有描述区 —— 自由输入（无词库下拉），按人偶名存 sessionStorage；绑卡仍走卡键+词库 */
+        const freeMode = !card;
+        var ttl = document.createElement('div');
+        ttl.textContent = freeMode ? label + '（' + (puppet.name || '未绑卡人偶') + '·未绑卡）' : label + '（' + card.name + '）';
+        ttl.style.cssText = 'font-size:11px;color:#8fa3bd'; panel.appendChild(ttl);
+        const descKeyFor = freeMode ? (function () { return 'moyutai-scene-desc-free:' + (puppet.name || ''); }) : descKey;
+        const readCur = freeMode
+          ? function () { try { return JSON.parse(sessionStorage.getItem(descKeyFor()) || '{}'); } catch (eR) { return {}; } }
+          : function () { return readDesc(card); };
+        const writeCur = freeMode
+          ? function (patchObj) {
+              const d2 = Object.assign(readCur(), patchObj);
+              const clean = {};
+              if (d2.global_desc) clean.global_desc = d2.global_desc;
+              if (d2.prompt_extend) clean.prompt_extend = d2.prompt_extend;
+              if (Object.keys(clean).length) sessionStorage.setItem(descKeyFor(), JSON.stringify(clean));
+              else sessionStorage.removeItem(descKeyFor());
+            }
+          : function (patchObj) { writeDesc(card, patchObj); };
+        let cur = readCur();
+        let sel = null;
+        if (!freeMode) {
+          sel = document.createElement('select');
+          sel.className = 'img-tagbar-select'; sel.style.cssText = 'background:rgba(255,255,255,0.07);border:1px solid #3a3a3d;border-radius:8px;color:#e6eef9;font-size:12px;padding:4px 6px;max-width:100%;box-sizing:border-box';
+          const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '（不填）';
+          sel.appendChild(o0);
+          let words = [];
+          try { var __f = (window.CCG && window.CCG.get(__sceneCards.ref())) || null; words = (window.CC && __f) ? (window.CC.wordsOf(__f, group) || []) : []; } catch (eW) { }
+          words.forEach(function (w2) { const o = document.createElement('option'); o.value = w2; o.textContent = w2; sel.appendChild(o); });
+          sel.value = cur[field] || '';
+          panel.appendChild(sel);
+        }
         const inp = document.createElement('input');
         inp.className = 'img-tag-in'; inp.style.cssText = 'background:rgba(255,255,255,0.07);border:1px solid #3a3a3d;border-radius:8px;color:#e6eef9;font-size:12px;padding:6px 8px;width:100%;box-sizing:border-box';
-        inp.placeholder = '或自由输入';
+        inp.placeholder = freeMode ? '自由输入' : '或自由输入';
         inp.value = cur[field] || '';
         panel.appendChild(inp);
-        sel.addEventListener('change', function () { inp.value = sel.value; writeDesc(card, (function (o2) { o2[field] = sel.value; return o2; })({})); });
-        inp.addEventListener('input', function () { writeDesc(card, (function (o2) { o2[field] = inp.value; return o2; })({})); });
+        if (sel) sel.addEventListener('change', function () { inp.value = sel.value; writeCur((function (o2) { o2[field] = sel.value; return o2; })({})); });
+        inp.addEventListener('input', function () { writeCur((function (o2) { o2[field] = inp.value; return o2; })({})); });
       };
       mk('系统控制参数', (window.CC && window.CC.GROUP_GLOBAL) || '全局描述', 'global_desc');
       mk('提示词扩写', (window.CC && window.CC.GROUP_PROMPT) || '提示词扩写', 'prompt_extend');
       document.body.appendChild(panel);
       /* v156 需求4：聚焦/键盘弹出时按可见视口重定位（采纳 img-ui placeDesc 方案），
        * 否则输入法盖住输入框；不能只在打开时算一次。 */
+      /* v156b 老板 23:12 实锤：聚焦后键盘弹出时仍未置顶 —— 补键盘在线检测（visualViewport 高度骤降视为键盘）+ 面板收短 + 多次重试 */
+      let kbUp = false;
+      let lastVVH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      function isKeyboardUp() {
+        const vv = window.visualViewport;
+        if (!vv) return false;
+        return (lastVVH - vv.height) > Math.min(160, window.innerHeight * 0.25);
+      }
       function placeSdDesc() {
         if (!panel.isConnected) return;
         const vv = window.visualViewport;
         const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+        kbUp = isKeyboardUp();
+        panel.style.maxHeight = kbUp ? '38vh' : '60vh';
         const w = panel.offsetWidth || 280, h = panel.offsetHeight || 240;
         panel.style.left = Math.max(8, Math.min(rect.left + rect.width / 2 - w / 2, window.innerWidth - w - 8)) + 'px';
-        /* 面板放按钮上方；上方放不下（或会被键盘盖住）改放下方，最后夹屏 */
-        let top = rect.top - h - 10;
-        if (top < 8 || top + h > bottom - 8) top = Math.min(rect.bottom + 10, bottom - h - 8);
-        panel.style.top = Math.max(8, Math.min(top, window.innerHeight - h - 8)) + 'px';
+        /* 键盘在线：面板顶部直接顶到可视区顶部（输入框一定可见）；否则放按钮上方/下方 */
+        let top;
+        if (kbUp) top = Math.max(8, (vv ? vv.offsetTop : 0) + 8);
+        else {
+          top = rect.top - h - 10;
+          if (top < 8 || top + h > bottom - 8) top = Math.min(rect.bottom + 10, bottom - h - 8);
+        }
+        panel.style.top = Math.max(8, Math.min(top, window.innerHeight - Math.min(h, window.innerHeight - 16)) + 'px');
       }
-      panel.addEventListener('focusin', function () { setTimeout(placeSdDesc, 80); setTimeout(placeSdDesc, 300); });
+      panel.addEventListener('focusin', function () {
+        [80, 250, 500, 900].forEach(function (ms) { setTimeout(placeSdDesc, ms); });
+      });
+      panel.addEventListener('focusout', function () {
+        setTimeout(function () {
+          if (!panel.contains(document.activeElement)) { kbUp = false; placeSdDesc(); }
+        }, 120);
+      });
       if (window.visualViewport) {
-        window.visualViewport.addEventListener('resize', placeSdDesc);
+        window.visualViewport.addEventListener('resize', function () {
+          lastVVH = window.visualViewport.height;
+          placeSdDesc();
+          setTimeout(placeSdDesc, 120); setTimeout(placeSdDesc, 350);
+        });
         window.visualViewport.addEventListener('scroll', placeSdDesc);
       }
       /* v118 老板 08:04：点面板外空旷区域自动关闭（面板内点击不关） */
@@ -811,9 +856,13 @@ waitUI(function () {
       // v156 需求1：回显不拽回——选中人偶类型 ≠ 当前摆放类型时，下拉保持摆放类型；
       // 且用户 3 秒内手选过就完全不覆盖（真机上事件一来下拉回弹的老板实锤）
       if (info.selectedCharId) {
-        const ccid = d.currentCharId || null;
-        const userPicked = charSel.__sdUserPick && (Date.now() - charSel.__sdUserPick < 3000);
-        if (!userPicked) charSel.value = (ccid && info.selectedCharId !== ccid) ? ccid : info.selectedCharId;
+        /* v156a 真机修复：这层作用域没有 d（restoreProject 恢复时 spawn/setClip/setTintById 事件直接打炸） */
+        const d = window.__director;
+        if (d) {
+          const ccid = d.currentCharId || null;
+          const userPicked = charSel.__sdUserPick && (Date.now() - charSel.__sdUserPick < 3000);
+          if (!userPicked) charSel.value = (ccid && info.selectedCharId !== ccid) ? ccid : info.selectedCharId;
+        }
       }
       if (info.selectedTint) tintSel.value = info.selectedTint;
       setActive('move', info.mode === 'place-puppet');

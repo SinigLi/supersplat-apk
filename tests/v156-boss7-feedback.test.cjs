@@ -46,8 +46,10 @@ ok('非法值拒绝（非正数）', /缩放值必须是正数/.test(dock));
 ok('直接 setLocalScale', /ent\.setLocalScale\(nx, ny, nz\)/.test(dock));
 
 console.log('[4] 描述面板避让输入法');
-ok('dock：focusin 重定位', /panel\.addEventListener\('focusin', function \(\) \{ setTimeout\(placeSdDesc, 80\); setTimeout\(placeSdDesc, 300\); \}\);/.test(dock));
-ok('dock：visualViewport 常驻监听', /visualViewport\.addEventListener\('resize', placeSdDesc\)/.test(dock) && !/placeSdDesc, \{ once/.test(dock));
+ok('dock：focusin 多重重试', /\[80, 250, 500, 900\]\.forEach\(function \(ms\) \{ setTimeout\(placeSdDesc, ms\); \}\);/.test(dock));
+ok('dock：visualViewport 常驻监听+键盘检测', /visualViewport\.addEventListener\('resize', function \(\) \{/.test(dock) && /function isKeyboardUp\(\)/.test(dock) && !/placeSdDesc, \{ once/.test(dock));
+ok('dock：键盘在线面板顶置', /if \(kbUp\) top = Math\.max\(8, \(vv \? vv\.offsetTop : 0\) \+ 8\);/.test(dock));
+ok('dock：键盘在线面板收短 38vh', /kbUp \? '38vh' : '60vh'/.test(dock));
 ok('img-ui：resize 不再 once', /visualViewport\.addEventListener\('resize', placeDesc\)/.test(imgui) && !/placeDesc, \{ once: true \}/.test(imgui));
 ok('img-ui：scroll 也监听', /visualViewport\.addEventListener\('scroll', placeDesc\)/.test(imgui));
 
@@ -56,6 +58,7 @@ ok('dock 面板标题改系统控制参数', /mk\('系统控制参数', \(window
 ok('img-ui 面板标题改系统控制参数', /'系统控制参数（' \+ card\.name/.test(imgui));
 ok('数据键 GROUP_GLOBAL 保持不变', /GROUP_GLOBAL = '全局描述';/.test(read('charcards.js')));
 ok('「提示词扩写」不动', /GROUP_PROMPT = '提示词扩写';/.test(read('charcards.js')));
+ok('导出合并人偶级描述（projects-ui）', /moyutai-scene-desc-free:' \+ targetName/.test(pui));
 
 console.log('[6] 人偶改名行（dock 描述面板顶部）—— 修订：绑卡锁名，未绑卡才可改');
 ok('绑卡人偶锁名提示（不可改）', /名称跟随角色卡（同名 _N 去重），不可改/.test(dock));
@@ -63,7 +66,7 @@ ok('未绑卡才渲染改名输入（lock 提示在 nameInp 之前）', dock.ind
 ok('改名行输入框存在（未绑卡分支）', /人偶名称（全工程不可重名）/.test(dock));
 ok('重名拒绝', /重名：已有「/.test(dock));
 ok('desc 入口放宽到未绑卡', /先点选一只人偶/.test(dock) && !/先点选一只已打标的人偶/.test(dock));
-ok('未绑卡面板无词库区（mk guard）', /const mk = \(label, group, field\) => \{[\s\S]{0,80}if \(!card\) return;/.test(dock));
+ok('未绑卡描述区自由输入（按人偶名存）', /moyutai-scene-desc-free:' \+ \(puppet\.name \|\| ''\)/.test(dock) && /label \+ '（' \+ \(puppet\.name \|\| '未绑卡人偶'\) \+ '·未绑卡\）'/.test(dock));
 ok('改名同步 entity.name + 事件 + 列表', /puppet\.entity\.name = nv;/.test(dock) && /window\.__renderPuppetList\) window\.__renderPuppetList\(\);/.test(dock));
 ok('解绑文案不再提不参与遮罩导出', !/解绑（不参与遮罩导出）/.test(dock) && /解绑（不再绑定角色卡）/.test(dock));
 
@@ -79,8 +82,8 @@ ok('type 用引擎 listCharacters 中文名', /d\.listCharacters \? d\.listChara
 ok('数字路径残留清零', !/base\/' \+ shot\.id|masks\/' \+ shot\.id/.test(pui));
 
 console.log('[bump] 缓存键');
-ok('APP_VER v156', /window\.__APP_VER \|\| 'v156'/.test(html));
-ok('dock/projects-ui/img-ui 缓存键 v156', ['./dock.js?v=156', './projects-ui.js?v=156', './img-ui.js?v=156'].every((k) => html.includes(k)));
+ok('APP_VER v157', /window\.__APP_VER \|\| 'v157'/.test(html));
+ok('dock/projects-ui 缓存键 v157', ['./dock.js?v=157', './projects-ui.js?v=157'].every((k) => html.includes(k)) && html.includes('./img-ui.js?v=156'));
 ok('v156 未漏 v155 文本', !/全局描述\/提示词扩写（随 Marks 导出）/.test(dock));
 
 console.log('\nV156 ' + (fail === 0 ? 'PASS' : 'FAIL') + ' pass=' + pass + ' fail=' + fail);

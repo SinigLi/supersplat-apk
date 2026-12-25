@@ -1470,6 +1470,16 @@
                             if (!cEntry.global_desc && card.global_desc) cEntry.global_desc = card.global_desc;
                             if (!cEntry.prompt_extend && card.prompt_extend) cEntry.prompt_extend = card.prompt_extend;
                             if (!cEntry.global_desc && !cEntry.prompt_extend && card.orig_char_desc) cEntry.global_desc = card.orig_char_desc;
+                            /* v156b：未绑卡人偶的描述存「人偶名」键（dock 面板自由输入），导出时合并 */
+                            if (!cEntry.global_desc && !cEntry.prompt_extend) {
+                                try {
+                                    var _fk = 'moyutai-scene-desc-free:' + targetName;
+                                    var _fo = JSON.parse(sessionStorage.getItem(_fk) || '{}');
+                                    if (_fo.global_desc) cEntry.global_desc = _fo.global_desc;
+                                    if (_fo.prompt_extend) cEntry.prompt_extend = _fo.prompt_extend;
+                                    if (_fo.global_desc || _fo.prompt_extend) ciLog.push('free-desc=yes');
+                                } catch (eFr) { }
+                            }
                             chars.push(cEntry);
                             if (marksArr.filter(function (m) { return m.seg === shot.id; }).length === 0) {
                                 /* v134 MYT-0012 F-10：机位级场景（3D 两层）——绑定存 moyutai-scene-shots-<工程>，未设不写 */
