@@ -708,6 +708,15 @@ waitUI(function () {
           if (!sel) { showMsg('先点选一个人偶，再按「角色」'); return; }
           openCardPickDock(function (card) {
             const old = sel.name;
+            /* v157 老板 23:59：改绑列表点「不绑定角色」= 解绑（首项 onPick(null)）， previously null.id 直接报错且解不掉 */
+            if (!card) {
+              if (!sel.cardId) { showMsg('本来就未绑定角色'); return; }
+              delete sel.cardId;
+              document.dispatchEvent(new CustomEvent('director-state', { detail: { what: 'puppet', info: d.info() } }));
+              showMsg('已解绑「' + old + '」（名称保留，可自由改名；仍参与遮罩导出）');
+              renderPuppetList();
+              return;
+            }
             sel.cardId = card.id;
             /* v105：引擎无 renamePuppetToCard——这里直接改名（同新建路径的去重规则） */
             const base = card.name || '角色';
