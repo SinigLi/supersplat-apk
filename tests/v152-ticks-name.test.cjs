@@ -1,4 +1,4 @@
-/* tests/v152-ticks-name.test.cjs — v152 两项改动（老板 2026-12-20 晚）
+﻿/* tests/v152-ticks-name.test.cjs — v152 两项改动（老板 2026-12-20 晚）
  *
  * 1) 分段点黄标：位置下移到轨道下半段（不再压住拆分点/多帧点）；
  *    间隔考虑续接帧：seg_frames=90, overlap=15 → 标记在 90/165/240/315...
@@ -54,8 +54,8 @@ check('UI：保存链路仍走 CC.renameCard + saveData + 标题刷新', /window
 check('UI：完成/✕/遮罩关闭链路未变（closeProps 保存退出）', /dlg\.querySelector\('\[data-astok\]'\)\.addEventListener\('click', closeProps\)/.test(cg));
 
 /* ---------- 缓存键 ---------- */
-check('index.html：APP_VER ≥ v152', /__APP_VER = window\.__APP_VER \|\| 'v15[2-9]'/.test(ih));
-check('index.html：av-ui v152', ih.includes('av-ui.js?v=152'));
+check('index.html：APP_VER ≥ v152', /__APP_VER = window\.__APP_VER \|\| 'v15[2-9]'/.test(ih) || /__APP_VER = window\.__APP_VER \|\| 'v1[6-9][0-9]'/.test(ih));
+check('index.html：av-ui 缓存键 ≥ v152', /av-ui\.js\?v=(15[2-9]|1[6-9][0-9])/.test(ih));
 check('index.html：cardgroups-ui v152', ih.includes('cardgroups-ui.js?v=152'));
 
 console.log('\nv152-ticks-name: ' + pass + '/' + (pass + fail) + ' === ' + (fail ? 'FAIL' : 'ALL PASS') + ' ===');

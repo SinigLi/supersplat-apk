@@ -466,10 +466,15 @@ var AV_CSS_V53 = [
         mediaMeta().then(function (m) {
             if (!m) return;
             // v45p：吸附收紧到 2.5%（v45o 的 6% 会把乱序采样得到的乱值错误吸附到 29.97/25）
+            // v155：改为最近匹配。列表里 23.976 排在 24 前，旧的「取第一个命中」会把设备端
+            // (帧数-1)/跨度算出的 23.990（24fps 源的取整误差）错吸到 23.976；最近匹配才选 24。
             if (m.fps && m.fps > 1 && m.fps <= 240) {
+                var _bf = null, _bd = Infinity;
                 for (var i = 0; i < COMMON_FPS.length; i++) {
-                    if (Math.abs(m.fps - COMMON_FPS[i]) / COMMON_FPS[i] < 0.025) { m.fps = COMMON_FPS[i]; break; }
+                    var _d = Math.abs(m.fps - COMMON_FPS[i]);
+                    if (_d < _bd) { _bd = _d; _bf = COMMON_FPS[i]; }
                 }
+                if (_bf && _bd / _bf < 0.025) m.fps = _bf;
             }
             dlog('probeMeta fps=' + m.fps + ' rot=' + m.rotation + ' ' + m.width + 'x' + m.height);
             S.meta.nativeFps = m.fps || null;

@@ -1,4 +1,4 @@
-/* v147 MYT-0012 结项收尾测试
+﻿/* v147 MYT-0012 结项收尾测试
  *  ① 老板 12-18 18:47：「audio 文件夹不要兼容了」——导入只认 chars_full/<名>.mp3|wav
  *  ② 老板 12-18 18:47 选 A：场景图改名 → 工程打开时检测失效引用并批量更新（F-07）
  *  ③ 工程 key 统一：dock 与 projects 都读 window.__sceneProjectName
@@ -166,7 +166,7 @@ S.video('P1', meta, marks, (m, k) => { saved = { m: JSON.parse(JSON.stringify(m)
     ok('改名后文案与新实现一致', /下次打开时可批量更新引用/.test(auiSrc) && !/下次打开时提示同步/.test(auiSrc));
     ok('ASSETS_UI 提供 confirmSceneRename', /confirmSceneRename: function \(project, pairs\)/.test(auiSrc));
     ok('index.html 引入 scene-rename-sync', /scene-rename-sync\.js\?v=147/.test(html));
-    ok('index.html 缓存键 v147/v148', ['assets.js?v=147', 'cardgroups-ui.js?v=152', 'assets-ui.js?v=147', 'av-ui.js?v=152', 'av-store.js?v=151', 'projects-ui.js?v=154', 'dock.js?v=154']
+    ok('index.html 缓存键 v147/v148', ['assets.js?v=147', 'cardgroups-ui.js?v=152', 'assets-ui.js?v=147', 'av-ui.js?v=155', 'av-store.js?v=151', 'projects-ui.js?v=154', 'dock.js?v=154']
       .every((k) => html.includes(k)), 'missing cache key');
     /* v154：机位面板的场景绑定 UI 已移除（老板 12-23），dock 侧不再需要监听该事件；
      * 事件链本身仍必须存在（sync 模块声明 + projects-ui 派发）。 */
