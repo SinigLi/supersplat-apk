@@ -304,19 +304,27 @@ waitUI(function () {
     }
 
     /* ===== v116 MYT-0007：描述面板（迁移视频打标 toggleDescPanel）=====
-     * 按「卡组:卡名」覆盖存 sessionStorage（快照不掺和，v108 队列教训）；
-     * 导出时 projects-ui 读 __sceneCardDesc 读卡组数据兜底合并（同 charImg 链路）。 */
+     * v162 老板 12:32：描述改存 localStorage（关软件重启不丢）；面板加「保存」按钮，「改名」按钮去掉，
+     * 未绑卡的名字输入框保留、和描述一起由「保存」提交。
+     * 键：绑卡 moyutai-scene-desc-<卡组>:<卡名>；未绑卡 moyutai-scene-desc-free:<工程>:<人偶名> */
     const descKey = (card) => 'moyutai-scene-desc-' + (__sceneCards.ref() || 'none') + ':' + (card.name || '');
-    function readDesc(card) {
-      try { return JSON.parse(sessionStorage.getItem(descKey(card)) || '{}'); } catch (e) { return {}; }
+    const descFreeKey = (nm) => 'moyutai-scene-desc-free:' + (window.__sceneProjectName || 'default') + ':' + (nm || '');
+    /* v162：localStorage 优先，sessionStorage 旧数据兜底（升级不重启时还能读到上版填的） */
+    function readOvKey(kk) {
+      try {
+        const raw = localStorage.getItem(kk) || sessionStorage.getItem(kk);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) { return {}; }
     }
+    function readDesc(card) { return readOvKey(descKey(card)); }
     function writeDesc(card, patchObj) {
       const d2 = Object.assign(readDesc(card), patchObj);
       const clean = {};
       if (d2.global_desc) clean.global_desc = d2.global_desc;
       if (d2.prompt_extend) clean.prompt_extend = d2.prompt_extend;
-      if (Object.keys(clean).length) sessionStorage.setItem(descKey(card), JSON.stringify(clean));
-      else sessionStorage.removeItem(descKey(card));
+      if (Object.keys(clean).length) localStorage.setItem(descKey(card), JSON.stringify(clean));
+      else localStorage.removeItem(descKey(card));
+      try { sessionStorage.removeItem(descKey(card)); } catch (eRm) { }
     }
     window.__sceneCardDesc = function (card) {
       /* 导出取描述：dock 覆盖层 → 卡字段 → 旧字段名（与 av cGlobalDescOf 同口径） */
@@ -333,72 +341,36 @@ waitUI(function () {
       /* v154 老板 12-23：z-index 400 会被导演台面板（sd-sub-wrap 999）压住，抬到 1250；仍低于全屏层 1300 */
       panel.style.cssText = 'position:fixed;z-index:1250;width:min(78vw,300px);max-height:60vh;overflow-y:auto;background:rgba(24,26,32,0.98);border:1px solid #3a3a3d;border-radius:12px;padding:10px 12px;color:#e6eef9;display:flex;flex-direction:column;gap:6px;box-shadow:0 6px 24px rgba(0,0,0,.6)';
       panel.id = 'sdTagDescPanel';
-      /* v156 需求6（老板 21:44 修订）：绑卡人偶锁死卡名（_N 去重），不提供改名；未绑卡才能改名（全工程查重） */
+      /* v156 需求6（老板 21:44 修订）：绑卡人偶锁死卡名（_N 去重）；未绑卡可改名（全工程查重）——v162 起由「保存」统一提交 */
       const nameRow = document.createElement('div');
       nameRow.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:2px';
+      let nameInp = null;
       if (puppet.cardId) {
         const lockEl = document.createElement('div');
         lockEl.textContent = '已绑定「' + (card.name || puppet.name) + '」· 名称跟随角色卡（同名 _N 去重），不可改';
         lockEl.style.cssText = 'font-size:11px;color:#8fa3bd;flex:1';
         nameRow.appendChild(lockEl);
       } else {
-      const nameInp = document.createElement('input');
-      nameInp.className = 'img-tag-in';
-      nameInp.style.cssText = 'flex:1;background:rgba(255,255,255,0.07);border:1px solid #3a3a3d;border-radius:8px;color:#e6eef9;font-size:12px;padding:6px 8px;width:0;box-sizing:border-box';
-      nameInp.placeholder = '人偶名称（全工程不可重名）';
-      nameInp.value = puppet.name || '';
-      const nameOk = document.createElement('button');
-      nameOk.textContent = '改名';
-      nameOk.style.cssText = 'background:rgba(124,108,240,0.35);color:#e6eef9;border:1px solid #7c6cf0;border-radius:8px;font-size:12px;padding:6px 10px;white-space:nowrap';
-      nameOk.addEventListener('click', function () {
-        const d = window.__director;
-        const nv = (nameInp.value || '').trim();
-        if (!nv) { showMsg('名字不能为空'); return; }
-        if (nv === puppet.name) { showMsg('名字没变'); return; }
-        const dup = (d.puppets || []).filter(function (p) { return p !== puppet && p.name === nv; })[0];
-        if (dup) { showMsg('重名：已有「' + nv + '」（' + (dup.cardId ? '绑定卡' : '未绑卡') + '），换一个'); return; }
-        const old = puppet.name;
-        puppet.name = nv;
-        puppet.entity.name = nv;
-        /* v160：未绑卡人偶改名，自由描述跟着搬 key，否则描述丢 */
-        if (!puppet.cardId) {
-          try {
-            const oldV = sessionStorage.getItem('moyutai-scene-desc-free:' + old);
-            if (oldV) { sessionStorage.setItem('moyutai-scene-desc-free:' + nv, oldV); sessionStorage.removeItem('moyutai-scene-desc-free:' + old); }
-          } catch (eMV) { }
-        }
-        console.log('[tagbind] rename via desc panel ' + old + ' -> ' + nv);
-        document.dispatchEvent(new CustomEvent('director-state', { detail: { what: 'puppet', info: d.info() } }));
-        showMsg('已改名「' + old + '」→「' + nv + '」');
-        if (window.__renderPuppetList) window.__renderPuppetList();
-      });
-      nameRow.appendChild(nameInp);
-      nameRow.appendChild(nameOk);
+        nameInp = document.createElement('input');
+        nameInp.className = 'img-tag-in';
+        nameInp.style.cssText = 'flex:1;background:rgba(255,255,255,0.07);border:1px solid #3a3a3d;border-radius:8px;color:#e6eef9;font-size:12px;padding:6px 8px;width:0;box-sizing:border-box';
+        nameInp.placeholder = '人偶名称（全工程不可重名）';
+        nameInp.value = puppet.name || '';
+        nameRow.appendChild(nameInp);
       }
       panel.appendChild(nameRow);
+      const freeMode = !card;
+      const descKeyFor = freeMode ? function () { return descFreeKey(puppet.name || ''); } : function () { return descKey(card); };
+      const readCur = freeMode ? function () { return readOvKey(descKeyFor()); } : function () { return readDesc(card); };
+      const cur = readCur();
+      const fields = [];
       const mk = (label, group, field) => {
-        /* v156b：未绑卡也有描述区 —— 自由输入（无词库下拉），按人偶名存 sessionStorage；绑卡仍走卡键+词库 */
-        const freeMode = !card;
         /* v160 老板 10:11：未绑卡与绑卡同一套面板（词库下拉 + 自由输入），只有人偶名能否修改的区别 */
         var ttl = document.createElement('div');
         ttl.textContent = label + '（' + (freeMode ? (puppet.name || '未绑卡人偶') : card.name) + '）';
+        ttl.dataset.label = label;
         ttl.style.cssText = 'font-size:11px;color:#8fa3bd'; panel.appendChild(ttl);
-        const descKeyFor = freeMode ? (function () { return 'moyutai-scene-desc-free:' + (puppet.name || ''); }) : descKey;
-        const readCur = freeMode
-          ? function () { try { return JSON.parse(sessionStorage.getItem(descKeyFor()) || '{}'); } catch (eR) { return {}; } }
-          : function () { return readDesc(card); };
-        const writeCur = freeMode
-          ? function (patchObj) {
-              const d2 = Object.assign(readCur(), patchObj);
-              const clean = {};
-              if (d2.global_desc) clean.global_desc = d2.global_desc;
-              if (d2.prompt_extend) clean.prompt_extend = d2.prompt_extend;
-              if (Object.keys(clean).length) sessionStorage.setItem(descKeyFor(), JSON.stringify(clean));
-              else sessionStorage.removeItem(descKeyFor());
-            }
-          : function (patchObj) { writeDesc(card, patchObj); };
-        let cur = readCur();
-        /* v160 老板 10:11：未绑卡也渲染词库下拉（卡组词库同一份），不再只有两个文本框 */
+        /* v160 老板 10:11：未绑卡也渲染词库下拉（卡组词库同一份） */
         const sel = document.createElement('select');
         sel.className = 'img-tagbar-select'; sel.style.cssText = 'background:rgba(255,255,255,0.07);border:1px solid #3a3a3d;border-radius:8px;color:#e6eef9;font-size:12px;padding:4px 6px;max-width:100%;box-sizing:border-box';
         const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '（不填）';
@@ -413,12 +385,66 @@ waitUI(function () {
         inp.placeholder = '或自由输入';
         inp.value = cur[field] || '';
         panel.appendChild(inp);
-        sel.addEventListener('change', function () { inp.value = sel.value; writeCur((function (o2) { o2[field] = sel.value; return o2; })({})); });
-        inp.addEventListener('input', function () { writeCur((function (o2) { o2[field] = inp.value; return o2; })({})); });
+        /* v162：下拉/输入只改草稿，点「保存」才落盘（关闭不点保存＝不留存） */
+        sel.addEventListener('change', function () { inp.value = sel.value; });
+        inp.addEventListener('input', function () {
+          if (sel.value !== inp.value) {
+            const hit = Array.prototype.some.call(sel.options, function (o) { return o.value === inp.value; });
+            sel.value = hit ? inp.value : '';
+          }
+        });
+        fields.push({ field: field, sel: sel, inp: inp, ttl: ttl, label: label });
       };
       mk('系统控制参数', (window.CC && window.CC.GROUP_GLOBAL) || '全局描述', 'global_desc');
       mk('提示词扩写', (window.CC && window.CC.GROUP_PROMPT) || '提示词扩写', 'prompt_extend');
+      /* v162：保存按钮 —— 未绑卡一并提交名字，绑卡只存描述 */
+      const saveRow = document.createElement('div');
+      saveRow.style.cssText = 'display:flex;justify-content:flex-end;gap:6px;margin-top:2px';
+      const saveBtn = document.createElement('button');
+      saveBtn.textContent = '保存';
+      saveBtn.className = 'sd-desc-save';
+      saveBtn.style.cssText = 'background:rgba(124,108,240,0.35);color:#e6eef9;border:1px solid #7c6cf0;border-radius:8px;font-size:12px;padding:6px 14px;white-space:nowrap';
+      saveRow.appendChild(saveBtn);
+      panel.appendChild(saveRow);
       document.body.appendChild(panel);
+
+      saveBtn.addEventListener('click', function () {
+        const d = window.__director;
+        const oldName = puppet.name || '';
+        let newName = oldName;
+        if (nameInp) {
+          const nv = (nameInp.value || '').trim();
+          if (!nv) { showMsg('名字不能为空'); return; }
+          if (nv !== oldName) {
+            const dup = (d.puppets || []).filter(function (p) { return p !== puppet && p.name === nv; })[0];
+            if (dup) { showMsg('重名：已有「' + nv + '」（' + (dup.cardId ? '绑定卡' : '未绑卡') + '），换一个'); return; }
+            puppet.name = nv;
+            puppet.entity.name = nv;
+            newName = nv;
+            console.log('[tagbind] rename via desc panel ' + oldName + ' -> ' + nv);
+          }
+        }
+        const patch = {};
+        fields.forEach(function (f) { patch[f.field] = f.inp.value; });
+        if (freeMode) {
+          const k2 = descFreeKey(newName);
+          const clean = {};
+          if (patch.global_desc) clean.global_desc = patch.global_desc;
+          if (patch.prompt_extend) clean.prompt_extend = patch.prompt_extend;
+          if (Object.keys(clean).length) localStorage.setItem(k2, JSON.stringify(clean));
+          else localStorage.removeItem(k2);
+          if (newName !== oldName) {
+            const kOld = descFreeKey(oldName);
+            if (kOld !== k2) localStorage.removeItem(kOld);
+          }
+        } else {
+          writeDesc(card, patch);
+        }
+        fields.forEach(function (f) { f.ttl.textContent = f.label + '（' + (freeMode ? (newName || '未绑卡人偶') : card.name) + '）'; });
+        document.dispatchEvent(new CustomEvent('director-state', { detail: { what: 'puppet', info: d.info() } }));
+        showMsg(newName !== oldName ? '已保存（并改名「' + oldName + '」→「' + newName + '」）' : '已保存');
+        if (window.__renderPuppetList) window.__renderPuppetList();
+      });
       /* v156 需求4：聚焦/键盘弹出时按可见视口重定位（采纳 img-ui placeDesc 方案），
        * 否则输入法盖住输入框；不能只在打开时算一次。 */
       /* v156b 老板 23:12 实锤：聚焦后键盘弹出时仍未置顶 —— 补键盘在线检测（visualViewport 高度骤降视为键盘）+ 面板收短 + 多次重试 */

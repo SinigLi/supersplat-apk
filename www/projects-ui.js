@@ -829,6 +829,8 @@
             var p = L.pathsFor(name);
             if (m === 'model') {
                 currentProject = name;
+                /* v162：新建 3D 工程立刻同步 dock 用的工程名键（否则描述面板键落到 default） */
+                window.__sceneProjectName = name;
                 lastSavedSnapshot = null;
                 clearScene();
                 showWait('创建工程…');
@@ -1473,8 +1475,9 @@
                             /* v156b：未绑卡人偶的描述存「人偶名」键（dock 面板自由输入），导出时合并 */
                             if (!cEntry.global_desc && !cEntry.prompt_extend) {
                                 try {
-                                    var _fk = 'moyutai-scene-desc-free:' + targetName;
-                                    var _fo = JSON.parse(sessionStorage.getItem(_fk) || '{}');
+                                    /* v162：未绑卡描述键加工程前缀，读 localStorage（重启不丢），sessionStorage 旧数据兜底 */
+                                    var _fk = 'moyutai-scene-desc-free:' + (window.__sceneProjectName || 'default') + ':' + targetName;
+                                    var _fo = JSON.parse(localStorage.getItem(_fk) || sessionStorage.getItem(_fk) || '{}');
                                     if (_fo.global_desc) cEntry.global_desc = _fo.global_desc;
                                     if (_fo.prompt_extend) cEntry.prompt_extend = _fo.prompt_extend;
                                     if (_fo.global_desc || _fo.prompt_extend) ciLog.push('free-desc=yes');
@@ -1488,7 +1491,8 @@
                                     var _sm = JSON.parse(localStorage.getItem('moyutai-scene-shots-' + currentProject) || '{}') || {};
                                     _shotScene = _sm[String(shot.id)] || null;
                                 } catch (eSm) { }
-                                var _mObj = { seg: shot.id, type: 'scene', name: shot.name || ('机位' + shot.id) };
+                                /* v162 老板 12:32：加 dir（实际目录名，与 base/masks 目录一致）——重名机位目录带 _<id>，PC 直接按 dir 找目录不靠猜 */
+                                var _mObj = { seg: shot.id, type: 'scene', name: shot.name || ('机位' + shot.id), dir: shotDir };
                                 if (_shotScene) _mObj.scene = _shotScene;
                                 marksArr.push(_mObj);
                             }

@@ -111,7 +111,7 @@ check('帧率显示源码改为三位小数', /toFixed\(3\)/.test(avui));
 const idx = read('index.html');
 check('APP_VER 已到 v152 或更高', /^\s*<script>window\.__APP_VER = window\.__APP_VER \|\| 'v1(5[2-9]|[6-9][0-9])';<\/script>/.test(idx) || /__APP_VER = window\.__APP_VER \|\| 'v1(5[2-9]|[6-9][0-9])'/.test(idx));
 for (const f of ['extract', 'storyboard', 'av-store', 'av-ui', 'projects-ui']) {
-    check('cache-bust ' + f + ' → v=15x', new RegExp('\\./' + f + '\\.js\\?v=15[0-9]').test(idx));
+    check('cache-bust ' + f + ' → v=15x/16x', new RegExp('\\./' + f + '\\.js\\?v=1(5[0-9]|[6-9][0-9])').test(idx));
 }
 
 console.log('\nv151-tools-storyboard: ' + pass + '/' + (pass + fail) + ' === ' + (fail ? 'FAIL' : 'ALL PASS') + ' ===');
