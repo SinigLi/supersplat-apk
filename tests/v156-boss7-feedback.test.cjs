@@ -59,7 +59,9 @@ ok('img-ui 面板标题改系统控制参数', /'系统控制参数（' \+ card\
 ok('数据键 GROUP_GLOBAL 保持不变', /GROUP_GLOBAL = '全局描述';/.test(read('charcards.js')));
 ok('「提示词扩写」不动', /GROUP_PROMPT = '提示词扩写';/.test(read('charcards.js')));
 ok('导出合并人偶级描述（projects-ui）', /moyutai-scene-desc-free:' \+ targetName/.test(pui));
-ok('改绑列表点不绑定角色=解绑（null 防护）', /已解绑「' \+ old \+ '」（名称保留，可自由改名；仍参与遮罩导出）/.test(dock) && /本来就未绑定角色/.test(dock));
+ok('改绑列表点不绑定角色=解绑（null 防护 + 名称恢复类型名）', /已解绑「' \+ old \+ '」→ 恢复为「' \+ nn \+ '」/.test(dock) && /本来就未绑定角色/.test(dock) && /function unbindPuppetName/.test(dock));
+ok('描述面板 top 定位含 px 优先级修复（不再 NaNpx）', /panel\.style\.top = Math\.max\(8, Math\.min\(top, window\.innerHeight - Math\.min\(h, window\.innerHeight - 16\)\)\) \+ 'px';/.test(dock));
+ok('解绑后名称按类型自动去重（freeTypeNameFor）', /function freeTypeNameFor\(d, pup\)/.test(dock) && /return base \+ ix;/.test(dock));
 
 console.log('[6] 人偶改名行（dock 描述面板顶部）—— 修订：绑卡锁名，未绑卡才可改');
 ok('绑卡人偶锁名提示（不可改）', /名称跟随角色卡（同名 _N 去重），不可改/.test(dock));
@@ -83,8 +85,8 @@ ok('type 用引擎 listCharacters 中文名', /d\.listCharacters \? d\.listChara
 ok('数字路径残留清零', !/base\/' \+ shot\.id|masks\/' \+ shot\.id/.test(pui));
 
 console.log('[bump] 缓存键');
-ok('APP_VER v158', /window\.__APP_VER \|\| 'v158'/.test(html));
-ok('dock/projects-ui 缓存键 v158/157', ['./dock.js?v=158', './projects-ui.js?v=157'].every((k) => html.includes(k)) && html.includes('./img-ui.js?v=156'));
+ok('APP_VER v159', /window\.__APP_VER \|\| 'v159'/.test(html));
+ok('dock/projects-ui 缓存键 v159/157', ['./dock.js?v=159', './projects-ui.js?v=157'].every((k) => html.includes(k)) && html.includes('./img-ui.js?v=156'));
 ok('v156 未漏 v155 文本', !/全局描述\/提示词扩写（随 Marks 导出）/.test(dock));
 
 console.log('\nV156 ' + (fail === 0 ? 'PASS' : 'FAIL') + ' pass=' + pass + ' fail=' + fail);

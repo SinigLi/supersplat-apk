@@ -438,7 +438,7 @@ waitUI(function () {
           top = rect.top - h - 10;
           if (top < 8 || top + h > bottom - 8) top = Math.min(rect.bottom + 10, bottom - h - 8);
         }
-        panel.style.top = Math.max(8, Math.min(top, window.innerHeight - Math.min(h, window.innerHeight - 16)) + 'px');
+        panel.style.top = Math.max(8, Math.min(top, window.innerHeight - Math.min(h, window.innerHeight - 16))) + 'px';
       }
       panel.addEventListener('focusin', function () {
         [80, 250, 500, 900].forEach(function (ms) { setTimeout(placeSdDesc, ms); });
@@ -552,6 +552,35 @@ waitUI(function () {
       sheet.body.appendChild(uni);
     }
 
+    /* v159 老板 08:23：解绑 = 恢复「未绑定状态」——名称按类型自动去重（女人1/方块1…），
+     * 不再保留角色卡名（此前保留卡名，老板实锤不对）。全工程查重，取最小可用序号。 */
+    function freeTypeNameFor(d, pup) {
+      const ch = (d.listCharacters ? d.listCharacters() : []).filter(function (c) { return c.id === pup.charId; })[0];
+      const base = (ch && ch.name) || '人偶';
+      const mDefault = new RegExp('^' + base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\d+)$');
+      const taken = {};
+      (d.puppets || []).forEach(function (p2) {
+        if (p2 === pup) return;
+        const n = p2.name || '';
+        const m = n.match(/^(.*)_(\d+)$/);
+        if (m && m[1] === base) taken[+m[2]] = true;
+        else if (n === base) taken[0] = true;
+        else {
+          const md = n.match(mDefault);
+          if (md) taken[+md[1]] = true;
+        }
+      });
+      let ix = 1;
+      while (taken[ix]) ix++;
+      return base + ix;
+    }
+    function unbindPuppetName(d, pup) {
+      const nn = freeTypeNameFor(d, pup);
+      pup.name = nn;
+      pup.entity.name = nn;
+      return nn;
+    }
+
     // 最新一只人偶按卡名去重改名；同名 → _N 下标（老板定稿：不用不知名后缀）
     function renamePuppetToCard(d, card) {
       const pup = d.puppets[d.puppets.length - 1];
@@ -612,10 +641,14 @@ waitUI(function () {
       um.innerHTML = '<div class="cg-name">解绑（不再绑定角色卡）</div>';
       ub.appendChild(um);
       ub.addEventListener('click', function () {
+        const was = pup.name || '';
         delete pup.cardId;
+        /* v159 老板 08:23：解绑后恢复未绑定状态——名称按类型自动去重（女人1/方块1…） */
+        const nn2 = unbindPuppetName(d, pup);
         sheet.closeMe();
         document.dispatchEvent(new CustomEvent('director-state', { detail: { what: 'puppet', info: d.info() } }));
-        showMsg('已解绑');
+        showMsg('已解绑「' + was + '」→ 恢复为「' + nn2 + '」（可自由改名）');
+        if (window.__renderPuppetList) window.__renderPuppetList();
       });
       sheet.body.appendChild(ub);
     }
@@ -712,8 +745,10 @@ waitUI(function () {
             if (!card) {
               if (!sel.cardId) { showMsg('本来就未绑定角色'); return; }
               delete sel.cardId;
+              /* v159 老板 08:23：解绑后恢复未绑定状态——名称按类型自动去重（女人1/方块1…） */
+              const nn = unbindPuppetName(d, sel);
               document.dispatchEvent(new CustomEvent('director-state', { detail: { what: 'puppet', info: d.info() } }));
-              showMsg('已解绑「' + old + '」（名称保留，可自由改名；仍参与遮罩导出）');
+              showMsg('已解绑「' + old + '」→ 恢复为「' + nn + '」（可自由改名；仍参与遮罩导出）');
               renderPuppetList();
               return;
             }
