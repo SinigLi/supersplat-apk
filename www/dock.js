@@ -670,17 +670,9 @@ waitUI(function () {
       fillChars();
       const d = window.__director;
       if (!d) return;
-      const info0 = d.info();
-      /* v160 老板 10:11：打开导演台时角色下拉回到选中人偶的类型（v156 的防回弹只针对 director-state 事件） */
-      if (preload && info0 && info0.selectedCharId) {
-        charSel.value = info0.selectedCharId;
-        charSel.__sdUserPick = 0;
-        const i0 = charSel.options[charSel.selectedIndex];
-        if (i0 && info0.loaded) fillClips();
-        try { if (!d.info().loaded && typeof d.switchCharacter === 'function') d.switchCharacter(info0.selectedCharId); } catch (eR0) { }
-        return;
-      }
-      if (info0.loaded) {
+      /* v161：v160 曾在这里把 charSel 设成选中人偶类型并 switchCharacter —— 那会改写 currentCharId，
+       * 后续选礼服猫/方块人偶时底部「摆放类型」全被拽成女人（老板 11:34 实锤）。已回退，保持 v156 语义。 */
+      if (d.info().loaded) {
         fillClips();
       } else if (preload && typeof d.switchCharacter === 'function') {
         // 打开导演台就预加载当前角色，动作下拉不必等第一次摆放

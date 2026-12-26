@@ -87,13 +87,13 @@ ok('type 用引擎 listCharacters 中文名', /d\.listCharacters \? d\.listChara
 ok('数字路径残留清零', !/base\/' \+ shot\.id|masks\/' \+ shot\.id/.test(pui));
 
 console.log('[bump] 缓存键');
-ok('APP_VER v160', /window\.__APP_VER \|\| 'v160'/.test(html));
-ok('dock/projects-ui 缓存键 v160/157', ['./dock.js?v=160', './projects-ui.js?v=157'].every((k) => html.includes(k)) && html.includes('./img-ui.js?v=156'));
+ok('APP_VER v161', /window\.__APP_VER \|\| 'v161'/.test(html));
+ok('dock/projects-ui 缓存键 v161/157', ['./dock.js?v=161', './projects-ui.js?v=157'].every((k) => html.includes(k)) && html.includes('./img-ui.js?v=156'));
 ok('v156 未漏 v155 文本', !/全局描述\/提示词扩写（随 Marks 导出）/.test(dock));
 
 console.log('[v160] 老板 10:11/10:52 四条');
 ok('v160 未绑卡也渲染词库下拉', /const sel = document\.createElement\('select'\);/.test(dock) && !/if \(!freeMode\) \{/.test(dock));
-ok('v160 打开面板角色下拉回选中人偶类型', /charSel\.value = info0\.selectedCharId;/.test(dock));
+ok('v161 打开面板不回写 charSel（摆放类型不被拽成选中人偶类型）', !/charSel\.value = info0\.selectedCharId/.test(dock) && /if \(d\.info\(\)\.loaded\) \{/.test(dock));
 ok('v160 人偶列表选中行滚动', /function scrollSelectedPuppetIntoView/.test(dock) && /scrollIntoView\(\{ block: 'center'/.test(dock));
 ok('v160 头像选图同时写 imgFull', /c\.imgFull = rd\.result;/.test(cui));
 ok('v160 CGFull 单卡删除', /del: function \(groupId, cardId\)/.test(cfull) && /CGFull\.del\(id, c\.id\)/.test(cui));
