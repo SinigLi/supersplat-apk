@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /* v149 音频工程导出契约（老板 2026-12-18 21:44 裁定）：
  *   音频工程 = marks-audio.json + 绑定角色的参考音频（chars_full/<名>.<mp3|wav>），仅此而已。
  *   不打角色图片、不打 charcards.json、不打场景（场景是视频工程的概念）。
@@ -231,6 +231,6 @@ function makeEnv(srcSet, opts) {
   ok(/if \(isAudioMode\) \{\s*\/\* v149 老板 12-18 21:44：音频工程只带角色音频/.test(ui), 'export orchestration splits audio/video');
   ok(/function audioEntryName\(name\)/.test(ui) && /function audioFileName\(n\)/.test(cg), 'raw-name helper exists in both av-ui (project export) and cardgroups-ui (card-group export)');
   ok(!/safeFileName\(nm\)|safe\(nm\)/.test(ui) && !/safeFileName\(cd\.name\) \+ '\.' \+ ext/.test(cg), 'no safeFileName left on the audio path (PC contract)');
-  ok(/cardgroups-ui\.js\?v=152/.test(index) && /av-ui\.js\?v=(15[2-9]|1[6-9][0-9])/.test(index) && /av-store\.js\?v=151/.test(index), 'cache keys: av-ui v151; av-store v151; cardgroups-ui v149 (v151 bump: 老板 12-20 工具按钮/日志/清单解耦/帧率)');
+  ok(/cardgroups-ui\.js\?v=\d+/.test(index) && !/cardgroups-ui\.js\?v=149/.test(index) && /av-ui\.js\?v=(15[2-9]|1[6-9][0-9])/.test(index) && /av-store\.js\?v=151/.test(index), 'cache keys: av-ui v151; av-store v151; cardgroups-ui v149 (v151 bump: 老板 12-20 工具按钮/日志/清单解耦/帧率)');
   console.log('V149 PASS ' + n + '/' + n);
 })().catch((e) => { console.error(e); process.exit(1); });

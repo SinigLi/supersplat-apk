@@ -22,6 +22,8 @@ function ok(name, cond, extra) {
 const dock = read('dock.js');
 const imgui = read('img-ui.js');
 const pui = read('projects-ui.js');
+const cui = read('cardgroups-ui.js');
+const cfull = read('cardgroups-full.js');
 
 console.log('[1] 模型类型切换（dock）');
 ok('切换后提示摆放类型', /摆放类型已切换为「/.test(dock));
@@ -69,7 +71,7 @@ ok('未绑卡才渲染改名输入（lock 提示在 nameInp 之前）', dock.ind
 ok('改名行输入框存在（未绑卡分支）', /人偶名称（全工程不可重名）/.test(dock));
 ok('重名拒绝', /重名：已有「/.test(dock));
 ok('desc 入口放宽到未绑卡', /先点选一只人偶/.test(dock) && !/先点选一只已打标的人偶/.test(dock));
-ok('未绑卡描述区自由输入（按人偶名存）', /moyutai-scene-desc-free:' \+ \(puppet\.name \|\| ''\)/.test(dock) && /label \+ '（' \+ \(puppet\.name \|\| '未绑卡人偶'\) \+ '·未绑卡\）'/.test(dock));
+ok('未绑卡描述区同面板（词库下拉+自由输入，按人偶名存）', /moyutai-scene-desc-free:' \+ \(puppet\.name \|\| ''\)/.test(dock) && /const sel = document\.createElement\('select'\);/.test(dock) && /const freeMode = !card;/.test(dock) && !/·未绑卡）/.test(dock));
 ok('改名同步 entity.name + 事件 + 列表', /puppet\.entity\.name = nv;/.test(dock) && /window\.__renderPuppetList\) window\.__renderPuppetList\(\);/.test(dock));
 ok('解绑文案不再提不参与遮罩导出', !/解绑（不参与遮罩导出）/.test(dock) && /解绑（不再绑定角色卡）/.test(dock));
 
@@ -85,9 +87,17 @@ ok('type 用引擎 listCharacters 中文名', /d\.listCharacters \? d\.listChara
 ok('数字路径残留清零', !/base\/' \+ shot\.id|masks\/' \+ shot\.id/.test(pui));
 
 console.log('[bump] 缓存键');
-ok('APP_VER v159', /window\.__APP_VER \|\| 'v159'/.test(html));
-ok('dock/projects-ui 缓存键 v159/157', ['./dock.js?v=159', './projects-ui.js?v=157'].every((k) => html.includes(k)) && html.includes('./img-ui.js?v=156'));
+ok('APP_VER v160', /window\.__APP_VER \|\| 'v160'/.test(html));
+ok('dock/projects-ui 缓存键 v160/157', ['./dock.js?v=160', './projects-ui.js?v=157'].every((k) => html.includes(k)) && html.includes('./img-ui.js?v=156'));
 ok('v156 未漏 v155 文本', !/全局描述\/提示词扩写（随 Marks 导出）/.test(dock));
+
+console.log('[v160] 老板 10:11/10:52 四条');
+ok('v160 未绑卡也渲染词库下拉', /const sel = document\.createElement\('select'\);/.test(dock) && !/if \(!freeMode\) \{/.test(dock));
+ok('v160 打开面板角色下拉回选中人偶类型', /charSel\.value = info0\.selectedCharId;/.test(dock));
+ok('v160 人偶列表选中行滚动', /function scrollSelectedPuppetIntoView/.test(dock) && /scrollIntoView\(\{ block: 'center'/.test(dock));
+ok('v160 头像选图同时写 imgFull', /c\.imgFull = rd\.result;/.test(cui));
+ok('v160 CGFull 单卡删除', /del: function \(groupId, cardId\)/.test(cfull) && /CGFull\.del\(id, c\.id\)/.test(cui));
+ok('v160 cardgroups 缓存键已升', html.includes('./cardgroups-ui.js?v=160') && html.includes('./cardgroups-full.js?v=160'));
 
 console.log('\nV156 ' + (fail === 0 ? 'PASS' : 'FAIL') + ' pass=' + pass + ' fail=' + fail);
 process.exit(fail === 0 ? 0 : 1);

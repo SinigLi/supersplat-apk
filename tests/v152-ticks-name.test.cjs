@@ -56,7 +56,7 @@ check('UI：完成/✕/遮罩关闭链路未变（closeProps 保存退出）', /
 /* ---------- 缓存键 ---------- */
 check('index.html：APP_VER ≥ v152', /__APP_VER = window\.__APP_VER \|\| 'v15[2-9]'/.test(ih) || /__APP_VER = window\.__APP_VER \|\| 'v1[6-9][0-9]'/.test(ih));
 check('index.html：av-ui 缓存键 ≥ v152', /av-ui\.js\?v=(15[2-9]|1[6-9][0-9])/.test(ih));
-check('index.html：cardgroups-ui v152', ih.includes('cardgroups-ui.js?v=152'));
+check('index.html：cardgroups-ui 不再 v152', !ih.includes('cardgroups-ui.js?v=152'));
 
 console.log('\nv152-ticks-name: ' + pass + '/' + (pass + fail) + ' === ' + (fail ? 'FAIL' : 'ALL PASS') + ' ===');
 process.exit(fail ? 1 : 0);

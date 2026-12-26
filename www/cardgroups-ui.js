@@ -293,6 +293,7 @@
                 var rm = el('button', 'ch-rmimg', '✕');
                 rm.addEventListener('click', function () {
                     window.CC.setCardImg(data, c.id, null);
+                    try { delete c.imgFull; if (window.CGFull && window.CGFull.del) window.CGFull.del(id, c.id).catch(function () { }); } catch (eRM) { }
                     window.CCG.saveData(id, data);
                     renderCards(sh, id, data); toast('已清除图片');
                 });
@@ -315,6 +316,9 @@
                             var w = im.width * sc, hh = im.height * sc;
                             cx.drawImage(im, (S - w) / 2, (S - hh) / 2, w, hh);
                             window.CC.setCardImg(data, c.id, cv.toDataURL('image/jpeg', 0.82));
+                            /* v160 老板 10:52：选图必须同时保留完整原图（imgFull），否则导出没有 chars_full/ 原图；
+                             * saveData 会把 imgFull 剥离进 IndexedDB（CGFull），localStorage 仍只留 256 头像。 */
+                            if (typeof rd.result === 'string' && rd.result.indexOf('data:image') === 0) c.imgFull = rd.result;
                             window.CCG.saveData(id, data);
                             renderCards(sh, id, data); toast('已更新 ' + c.name + ' 的图片');
                         };

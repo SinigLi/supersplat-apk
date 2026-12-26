@@ -51,6 +51,11 @@
                 return holder;
             });
         },
+        del: function (groupId, cardId) {
+            return tx('readwrite', function (os) {
+                os.delete(groupId + '::' + cardId);
+            });
+        },
         all: function (groupId) {
             return tx('readonly', function (os) {
                 var range = IDBKeyRange.bound(groupId + '::', groupId + '::\uffff');

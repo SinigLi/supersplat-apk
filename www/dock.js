@@ -360,6 +360,13 @@ waitUI(function () {
         const old = puppet.name;
         puppet.name = nv;
         puppet.entity.name = nv;
+        /* v160：未绑卡人偶改名，自由描述跟着搬 key，否则描述丢 */
+        if (!puppet.cardId) {
+          try {
+            const oldV = sessionStorage.getItem('moyutai-scene-desc-free:' + old);
+            if (oldV) { sessionStorage.setItem('moyutai-scene-desc-free:' + nv, oldV); sessionStorage.removeItem('moyutai-scene-desc-free:' + old); }
+          } catch (eMV) { }
+        }
         console.log('[tagbind] rename via desc panel ' + old + ' -> ' + nv);
         document.dispatchEvent(new CustomEvent('director-state', { detail: { what: 'puppet', info: d.info() } }));
         showMsg('已改名「' + old + '」→「' + nv + '」');
@@ -372,8 +379,9 @@ waitUI(function () {
       const mk = (label, group, field) => {
         /* v156b：未绑卡也有描述区 —— 自由输入（无词库下拉），按人偶名存 sessionStorage；绑卡仍走卡键+词库 */
         const freeMode = !card;
+        /* v160 老板 10:11：未绑卡与绑卡同一套面板（词库下拉 + 自由输入），只有人偶名能否修改的区别 */
         var ttl = document.createElement('div');
-        ttl.textContent = freeMode ? label + '（' + (puppet.name || '未绑卡人偶') + '·未绑卡）' : label + '（' + card.name + '）';
+        ttl.textContent = label + '（' + (freeMode ? (puppet.name || '未绑卡人偶') : card.name) + '）';
         ttl.style.cssText = 'font-size:11px;color:#8fa3bd'; panel.appendChild(ttl);
         const descKeyFor = freeMode ? (function () { return 'moyutai-scene-desc-free:' + (puppet.name || ''); }) : descKey;
         const readCur = freeMode
@@ -390,24 +398,22 @@ waitUI(function () {
             }
           : function (patchObj) { writeDesc(card, patchObj); };
         let cur = readCur();
-        let sel = null;
-        if (!freeMode) {
-          sel = document.createElement('select');
-          sel.className = 'img-tagbar-select'; sel.style.cssText = 'background:rgba(255,255,255,0.07);border:1px solid #3a3a3d;border-radius:8px;color:#e6eef9;font-size:12px;padding:4px 6px;max-width:100%;box-sizing:border-box';
-          const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '（不填）';
-          sel.appendChild(o0);
-          let words = [];
-          try { var __f = (window.CCG && window.CCG.get(__sceneCards.ref())) || null; words = (window.CC && __f) ? (window.CC.wordsOf(__f, group) || []) : []; } catch (eW) { }
-          words.forEach(function (w2) { const o = document.createElement('option'); o.value = w2; o.textContent = w2; sel.appendChild(o); });
-          sel.value = cur[field] || '';
-          panel.appendChild(sel);
-        }
+        /* v160 老板 10:11：未绑卡也渲染词库下拉（卡组词库同一份），不再只有两个文本框 */
+        const sel = document.createElement('select');
+        sel.className = 'img-tagbar-select'; sel.style.cssText = 'background:rgba(255,255,255,0.07);border:1px solid #3a3a3d;border-radius:8px;color:#e6eef9;font-size:12px;padding:4px 6px;max-width:100%;box-sizing:border-box';
+        const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '（不填）';
+        sel.appendChild(o0);
+        let words = [];
+        try { var __f = (window.CCG && window.CCG.get(__sceneCards.ref())) || null; words = (window.CC && __f) ? (window.CC.wordsOf(__f, group) || []) : []; } catch (eW) { }
+        words.forEach(function (w2) { const o = document.createElement('option'); o.value = w2; o.textContent = w2; sel.appendChild(o); });
+        sel.value = cur[field] || '';
+        panel.appendChild(sel);
         const inp = document.createElement('input');
         inp.className = 'img-tag-in'; inp.style.cssText = 'background:rgba(255,255,255,0.07);border:1px solid #3a3a3d;border-radius:8px;color:#e6eef9;font-size:12px;padding:6px 8px;width:100%;box-sizing:border-box';
-        inp.placeholder = freeMode ? '自由输入' : '或自由输入';
+        inp.placeholder = '或自由输入';
         inp.value = cur[field] || '';
         panel.appendChild(inp);
-        if (sel) sel.addEventListener('change', function () { inp.value = sel.value; writeCur((function (o2) { o2[field] = sel.value; return o2; })({})); });
+        sel.addEventListener('change', function () { inp.value = sel.value; writeCur((function (o2) { o2[field] = sel.value; return o2; })({})); });
         inp.addEventListener('input', function () { writeCur((function (o2) { o2[field] = inp.value; return o2; })({})); });
       };
       mk('系统控制参数', (window.CC && window.CC.GROUP_GLOBAL) || '全局描述', 'global_desc');
@@ -664,7 +670,17 @@ waitUI(function () {
       fillChars();
       const d = window.__director;
       if (!d) return;
-      if (d.info().loaded) {
+      const info0 = d.info();
+      /* v160 老板 10:11：打开导演台时角色下拉回到选中人偶的类型（v156 的防回弹只针对 director-state 事件） */
+      if (preload && info0 && info0.selectedCharId) {
+        charSel.value = info0.selectedCharId;
+        charSel.__sdUserPick = 0;
+        const i0 = charSel.options[charSel.selectedIndex];
+        if (i0 && info0.loaded) fillClips();
+        try { if (!d.info().loaded && typeof d.switchCharacter === 'function') d.switchCharacter(info0.selectedCharId); } catch (eR0) { }
+        return;
+      }
+      if (info0.loaded) {
         fillClips();
       } else if (preload && typeof d.switchCharacter === 'function') {
         // 打开导演台就预加载当前角色，动作下拉不必等第一次摆放
@@ -2416,7 +2432,11 @@ waitUI(function () {
         spPanel.style.cssText = spPanel.style.cssText.replace(/;?position:fixed!important;left:0!important[\s\S]*?z-index:1300!important;/g, ';');
       }
     }
-    if (open && window.__renderPuppetList) window.__renderPuppetList();
+    if (open && window.__renderPuppetList) {
+      window.__renderPuppetList();
+      setTimeout(scrollSelectedPuppetIntoView, 60);
+      setTimeout(scrollSelectedPuppetIntoView, 320);
+    }
   }
 
   // v31：打开场景页时隐藏 SS 原生泼溅列表（老板真机反馈：样式不一致、
@@ -2530,6 +2550,15 @@ waitUI(function () {
   document.addEventListener('director-state', () => {
     if (document.body.classList.contains('sd-scene-open')) renderPuppetList();
   });
+  /* v160 老板 10:11：人偶列表渲染后把选中行滚进可视区 */
+  function scrollSelectedPuppetIntoView() {
+    const host = document.getElementById('sd-puppet-list');
+    if (!host) return;
+    const row = host.querySelector('.sd-pup-row.sd-pup-sel');
+    if (row && row.scrollIntoView) {
+      try { row.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (eSIV) { row.scrollIntoView(); }
+    }
+  }
   // 场景按钮打开时也刷一次（render 由 sceneBtn onclick 触发）
   window.__renderPuppetList = renderPuppetList;
 
